@@ -3,7 +3,8 @@
  * revit-mcp-server
  *
  * MCP Server (stdio) that connects Claude to a running Autodesk Revit instance
- * via the RevitMcpAddin HTTP server (localhost:48884).
+ * via the RevitMcpAddin HTTP server (127.0.0.1:48884, token-authenticated —
+ * see services/token.ts).
  *
  * Tools exposed:
  *   Elements : revit_list_elements, revit_get_element, revit_create_element,

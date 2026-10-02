@@ -1,3 +1,9 @@
+/**
+ * 一律用 127.0.0.1，不要用 "localhost"。
+ * add-in 的 HttpListener 只綁 http://127.0.0.1:{port}/，而 Node 18+ 解析
+ * "localhost" 時可能先拿到 ::1，連過去會 ECONNREFUSED。
+ */
+export declare const baseUrlFor: (port: number) => string;
 /** 一個正在執行、且載入了 MCP add-in 的 Revit 實例。 */
 export interface RevitInstance {
     port: number;
@@ -9,8 +15,10 @@ export interface RevitInstance {
     activeDocumentPath: string;
     activeView: string;
     documents: string[];
-    /** true = 埠有人聽，但 Revit 主執行緒沒空回應（忙碌中或有對話框擋著）。 */
+    /** true = 埠有人聽，但讀不到內容（主執行緒忙碌、或認證失敗）。 */
     busy?: boolean;
+    /** true = add-in 在那裡，但我們沒有正確的 token（檔案被刪或 Revit 需重啟）。 */
+    authFailed?: boolean;
 }
 export declare function getSelectedPort(): number | null;
 export declare function setSelectedPort(port: number, explicit?: boolean, activeDocument?: string): void;
@@ -29,5 +37,6 @@ export declare function describeInstance(i: RevitInstance): string;
  *  - 只找到一個 → 自動選它
  *  - 找到多個 → 丟出錯誤並列出選項，請先用 revit_use_instance 指定
  */
+export declare function resolvePort(): Promise<number>;
 export declare function resolveBaseUrl(): Promise<string>;
 //# sourceMappingURL=instances.d.ts.map
