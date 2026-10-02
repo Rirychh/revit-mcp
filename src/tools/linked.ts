@@ -93,4 +93,29 @@ Args:
       }
     }
   );
+
+  // ── revit_list_linked_rooms ──────────────────────────────────────────────
+  // revit_list_rooms 只看作用中文件；房間常住在建築連結裡，要用這支才看得到。
+  server.registerTool("revit_list_linked_rooms", {
+    title: "List rooms across host + all Revit links",
+    description: `跨主模型與所有 Revit 連結列出房間（含中心點座標，mm，已換算成主模型座標）。
+Args:
+  - name: 房間名稱關鍵字
+  - level: 樓層名稱關鍵字`,
+    inputSchema: z.object({
+      name:  z.string().optional().describe("房間名稱關鍵字"),
+      level: z.string().optional().describe("樓層名稱關鍵字"),
+    }).strict(),
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  }, async (a) => {
+    try {
+      const r = await revitRequest<unknown>("get", "/rooms/linked", a);
+      let text = "```json\n" + JSON.stringify(r, null, 2) + "\n```";
+      if (text.length > CHARACTER_LIMIT)
+        text = text.slice(0, CHARACTER_LIMIT) + "\n\n> 回應已截斷，請用 name / level 縮小範圍。";
+      return { content: [{ type: "text", text }], structuredContent: r as Record<string, unknown> };
+    } catch (e) {
+      return { content: [{ type: "text", text: `Error: ${e instanceof Error ? e.message : e}` }] };
+    }
+  });
 }

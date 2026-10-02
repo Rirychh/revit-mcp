@@ -139,4 +139,29 @@ Args:
       }
     }
   );
+
+  // ── revit_inspect_family ─────────────────────────────────────────────────
+  server.registerTool(
+    "revit_inspect_family",
+    {
+      title: "Inspect a family (read-only)",
+      description: `唯讀檢查作用中專案裡的某個族：參考平面、視圖方向、幾何草圖平面。
+實作上會用 EditFamily 開一份暫存族文件、讀完就 Close(false) 不存檔，所以不會改到專案或 .rfa。
+用來診斷「族放進去方向不對 / 轉不正」的問題（搭配 revit_align_elements_upright）。
+Args:
+  - name (string): 作用中專案裡的族名`,
+      inputSchema: z.object({
+        name: z.string().min(1).describe("作用中專案裡的族名"),
+      }).strict(),
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    async (a) => {
+      try {
+        const r = await revitRequest<unknown>("post", "/families/inspect", undefined, a, 180_000);
+        return { content: [{ type: "text", text: "```json\n" + JSON.stringify(r, null, 2) + "\n```" }], structuredContent: r as Record<string, unknown> };
+      } catch (e) {
+        return { content: [{ type: "text", text: `Error: ${e instanceof Error ? e.message : e}` }] };
+      }
+    }
+  );
 }

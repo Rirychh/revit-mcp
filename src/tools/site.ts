@@ -2,6 +2,12 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { revitRequest } from "../services/revitClient.js";
 
+type Any = Record<string, unknown>;
+const ok  = (d: unknown) => ({ content: [{ type: "text" as const, text: "```json\n" + JSON.stringify(d, null, 2) + "\n```" }], structuredContent: d as Any });
+const errOut = (e: unknown) => ({ content: [{ type: "text" as const, text: `Error: ${e instanceof Error ? e.message : e}` }] });
+const docArg = z.string().optional().describe("目標文件名關鍵字；省略＝作用中文件");
+const LONG = 30 * 60 * 1000;
+
 interface PropertyLineAltResult {
   applied: boolean;
   name: string;
@@ -88,4 +94,103 @@ Args:
       }
     }
   );
+
+  // ── revit_simplify_site ──────────────────────────────────────────────────
+  server.registerTool("revit_simplify_site", {
+    title: "Simplify site model (DirectShape + Toposolid)",
+    description: `基地模精簡：DirectShape 共平面三角面合併＋Toposolid 格網減點，用來把動輒數十萬面的基地模拉回可操作的量。
+⚠ apply=true 會重建幾何並直接寫入模型，原始三角面無法還原（Ctrl+Z 以外沒有退路）—— 先用 apply=false 預檢並向使用者確認，大模型建議先存檔。
+每次呼叫（含預檢）都會把進度寫到 %TEMP%\\mcp_site_simplify.log。大模型可能跑很久（本工具逾時設 30 分鐘）。
+Args:
+  - document: 目標文件名關鍵字；省略＝作用中文件
+  - applicationId: 只處理這個 applicationId 的 DirectShape（預設 2629_RiR_site）
+  - angleDeg / distMm: 共平面判定的角度（預設 1 度）與距離（預設 5mm）容差
+  - topoCellM: Toposolid 減點格網邊長（m，預設 45）；<=0 ＝跳過地形
+  - limit: 最多處理幾個元素；0 ＝不限（預設 0）
+  - apply: false = 預檢（只回報將精簡什麼，不改模型）；確認後再用 true 執行`,
+    inputSchema: z.object({
+      document:      docArg,
+      applicationId: z.string().default("2629_RiR_site"),
+      angleDeg:      z.number().default(1),
+      distMm:        z.number().default(5),
+      topoCellM:     z.number().default(45),
+      limit:         z.number().int().min(0).default(0),
+      apply:         z.boolean().default(false),
+    }).strict(),
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+  }, async (a) => { try { return ok(await revitRequest<Any>("post", "/site/simplify", undefined, a, LONG)); } catch (e) { return errOut(e); } });
+
+  // ── revit_site_directshapes ──────────────────────────────────────────────
+  server.registerTool("revit_site_directshapes", {
+    title: "Query / delete site DirectShape elements",
+    description: `查詢（apply=false，唯讀）或刪除（apply=true）符合條件的 DirectShape 基地模元素。
+⚠ apply=true 會直接刪除所有符合條件的 DirectShape，沒有第二層確認，Ctrl+Z 以外無法還原。務必先用 apply=false 看清單。
+⚠⚠ 範圍過濾是 all-or-nothing：minX / minY / maxX / maxY 必須四個都給才生效。只給三個的話 handler 會整段忽略範圍過濾 ——
+在 apply=true 下那就等於「刪掉全部符合其他條件的元素」。本工具因此在送出前自行檢查：只給一部分就直接擋下不送請求。
+另外注意此路由的 applicationId 沒有預設值：什麼過濾條件都不給就是「全部」。
+Args:
+  - document: 目標文件名關鍵字；省略＝作用中文件
+  - applicationId / dataIdPrefix / commentPrefix / nameContains: 過濾條件
+  - minX / minY / maxX / maxY: 範圍過濾（mm），四個都要給
+  - limit: 最多回報／處理幾個（預設 200）
+  - apply: false = 只查詢（預設）；true = 刪除符合的元素`,
+    inputSchema: z.object({
+      document:      docArg,
+      applicationId: z.string().optional(),
+      dataIdPrefix:  z.string().optional(),
+      commentPrefix: z.string().optional(),
+      nameContains:  z.string().optional(),
+      minX: z.number().optional(), minY: z.number().optional(),
+      maxX: z.number().optional(), maxY: z.number().optional(),
+      limit: z.number().int().min(1).default(200),
+      apply: z.boolean().default(false),
+    }).strict(),
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+  }, async (a) => {
+    const bounds = [a.minX, a.minY, a.maxX, a.maxY];
+    const given = bounds.filter((v) => v !== undefined).length;
+    if (given > 0 && given < 4)
+      return errOut(
+        "範圍過濾必須 minX / minY / maxX / maxY 四個都給。" +
+        "只給一部分的話 Revit 端會整段忽略範圍過濾，apply=true 時會變成「全部刪」—— 所以這裡直接擋下，不送請求。"
+      );
+    try { return ok(await revitRequest<Any>("post", "/site/directshapes", undefined, a, LONG)); } catch (e) { return errOut(e); }
+  });
+
+  // ── revit_draw_cad_lines ─────────────────────────────────────────────────
+  server.registerTool("revit_draw_cad_lines", {
+    title: "Draw CAD polylines as Revit model lines",
+    description: `把外部轉出的 CAD 折線座標畫成 Revit 模型線，每條線的註解寫成 CAD:{tag}|{style}，方便整批辨識與取代。
+⚠ 這支會刪東西：replace 預設 true，會先刪掉所有註解以 CAD:{tag}| 開頭的既有 CurveElement；removeCadLinks 還會刪掉名稱符合的 CADLinkType。
+apply=true 才會真的寫入／刪除；先用 apply=false 預檢並向使用者確認 tag 與 removeCadLinks。
+Args:
+  - document: 目標文件名關鍵字；省略＝作用中文件
+  - elevationMm: 模型線高程（mm，預設 0）
+  - tag: 註解標籤，用來辨識／取代這批線（預設 "cad"）
+  - replace: 先刪掉同 tag 的既有線（預設 true）
+  - styles: [{name, rgb?, weight?, dash?}] 線型式定義，不存在就建立
+  - curves: [{pts: [[x,y],...], style?, closed?}]（mm）；少於 2 點的會被跳過
+  - removeCadLinks: 要一併刪除的 CADLinkType 名稱關鍵字
+  - apply: false = 預檢（不改模型）；確認後再用 true 執行`,
+    inputSchema: z.object({
+      document:    docArg,
+      elevationMm: z.number().default(0),
+      tag:         z.string().default("cad"),
+      replace:     z.boolean().default(true),
+      styles: z.array(z.object({
+        name:   z.string().min(1),
+        rgb:    z.array(z.number().int().min(0).max(255)).length(3).optional().describe("顏色；省略＝灰 128,128,128"),
+        weight: z.number().int().optional().describe("線寬；省略＝1"),
+        dash:   z.string().optional().describe("虛線樣式關鍵字，以 | 分隔，比對 LinePatternElement 名稱"),
+      }).strict()).optional(),
+      curves: z.array(z.object({
+        style:  z.string().optional(),
+        pts:    z.array(z.array(z.number()).length(2)).min(2).describe("折線點 [[x,y],...]（mm）"),
+        closed: z.boolean().default(false),
+      }).strict()).optional(),
+      removeCadLinks: z.array(z.string()).optional(),
+      apply: z.boolean().default(false),
+    }).strict(),
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+  }, async (a) => { try { return ok(await revitRequest<Any>("post", "/lines/draw", undefined, a, LONG)); } catch (e) { return errOut(e); } });
 }

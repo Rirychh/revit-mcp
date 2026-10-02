@@ -70,4 +70,34 @@ Args:
     }).strict(),
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
   }, async (a) => { try { return ok(await revitRequest<Any>("post", "/warnings/resolve", undefined, a, LONG)); } catch (e) { return err(e); } });
+
+  server.registerTool("revit_purge_scan", {
+    title: "Scan for unplaced families",
+    description: `列出沒有被放置的族（唯讀，不改模型 —— 雖然是 POST）。預設只掃註解類品類。
+回傳的族名清單可以直接餵給 revit_purge_delete 的 names。
+Args:
+  - categories: 品類名稱（可帶或不帶 OST_ 前綴，也可用中文品類名）；給了就忽略 annotationOnly
+  - annotationOnly: 只掃註解類品類（categories 為空時才生效，預設 true）`,
+    inputSchema: z.object({
+      categories:     z.array(z.string()).optional(),
+      annotationOnly: z.boolean().default(true),
+    }).strict(), annotations: R,
+  }, async (a) => { try { return ok(await revitRequest<Any>("post", "/purge/scan", undefined, a, LONG)); } catch (e) { return err(e); } });
+
+  server.registerTool("revit_purge_delete", {
+    title: "Delete unused families by name",
+    description: `依名單刪除未被使用的族（仍在使用中的會自動跳過）。
+dryRun 預設 true：不帶這個參數只會回傳 wouldDelete 預覽清單，不動模型。
+要真的刪除必須明確帶 dryRun:false —— 請先讓使用者看過預覽清單再送。
+（註：Revit 端 2026-10-03 前的版本會忽略 dryRun、照樣刪除。若面板或 addin 是舊版 DLL，
+預覽不保證生效 —— 以回傳裡的 dryRun 欄位為準，它回報實際執行的模式。）
+Args:
+  - names: 要刪除的族名（建議直接取自 revit_purge_scan 的結果）
+  - dryRun: 預設 true 只預覽；false 才真正刪除`,
+    inputSchema: z.object({
+      names: z.array(z.string().min(1)).min(1).describe("要刪除的族名；建議取自 revit_purge_scan"),
+      dryRun: z.boolean().default(true).describe("預設 true 只回傳預覽清單；要真正刪除必須明確傳 false"),
+    }).strict(),
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+  }, async (a) => { try { return ok(await revitRequest<Any>("post", "/purge/delete", undefined, a, LONG)); } catch (e) { return err(e); } });
 }

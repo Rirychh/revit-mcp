@@ -6,12 +6,12 @@
  * via the RevitMcpAddin HTTP server (127.0.0.1:48884, token-authenticated —
  * see services/token.ts).
  *
- * Tools exposed:
- *   Elements : revit_list_elements, revit_get_element, revit_create_element,
- *              revit_modify_element, revit_list_levels, revit_list_rooms
- *   Views    : revit_list_views, revit_create_view, revit_screenshot_view
- *   Export   : revit_export_ifc, revit_export_schedule
- *   Instances: revit_list_instances, revit_use_instance
+ * 工具清單的單一事實源是 tools-manifest.json（由 revit-mcp-addin-src 的 build
+ * 複製過來，與 add-in 那份 byte-identical）。每個 add-in 路由在 manifest 的
+ * tools[] 裡剛好一筆；這裡註冊的工具名稱必須與 manifest 一致。
+ * 比對方式：`node verify_tools.mjs`（跑 tools/list 後機械比對，不需要 Revit 開著）。
+ * manifest 之外另有 revit_list_instances / revit_use_instance 兩支，是 MCP 端的
+ * 多實例探測工具，刻意沒有對應路由。
  *
  * Multi-instance: each Revit binds the first free port from 48884 upwards, so
  * several Revits can run side by side. This server discovers them by probing
@@ -35,6 +35,8 @@ import { registerDocTools } from "./tools/docs.js";
 import { installTargetGuard } from "./services/targetGuard.js";
 import { registerViewSettingsTools } from "./tools/viewSettings.js";
 import { registerQcTools } from "./tools/qc.js";
+import { registerDraftingTools } from "./tools/drafting.js";
+import { registerMaterialTools } from "./tools/materials.js";
 const server = new McpServer({
     name: "revit-mcp-server",
     version: "1.0.0",
@@ -54,6 +56,8 @@ registerSiteTools(server);
 registerDocTools(server);
 registerViewSettingsTools(server);
 registerQcTools(server);
+registerDraftingTools(server);
+registerMaterialTools(server);
 async function main() {
     const transport = new StdioServerTransport();
     await server.connect(transport);

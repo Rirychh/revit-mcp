@@ -163,5 +163,141 @@ Instances land in the currently active design option.`,
             return err(e);
         }
     });
+    server.registerTool("revit_list_documents", {
+        title: "List Open Documents",
+        description: `List every open, non-linked document: title, path, whether it is the active one, whether it has unsaved changes, whether it is a family file, whether it is workshared.
+Use it to get the exact title for revit_close_document / revit_activate_document.`,
+        inputSchema: z.object({}).strict(),
+        annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    }, async () => {
+        try {
+            return txt(await revitRequest("get", "/documents"));
+        }
+        catch (e) {
+            return err(e);
+        }
+    });
+    server.registerTool("revit_close_document", {
+        title: "Close Document",
+        description: `Close an open document.
+⚠ 這是破壞性操作：force=true 會丟棄所有未存檔的變更且無法復原。dryRun=true（預設）只回報將關閉什麼；確認後才用 dryRun=false 真的關閉。
+title must be EXACTLY Document.Title or Document.PathName (no substring matching) — get it from revit_list_documents.
+Args:
+  - title: exact document title or full path
+  - save: save before closing (default false)
+  - force: discard unsaved changes (default false)
+  - dryRun: true = preview (default); false = actually close`,
+        inputSchema: z.object({
+            title: z.string().min(1).describe("Exact Document.Title or full path"),
+            save: z.boolean().default(false),
+            force: z.boolean().default(false),
+            dryRun: z.boolean().default(true),
+        }).strict(),
+        annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+    }, async (a) => {
+        try {
+            return txt(await revitRequest("post", "/documents/close", undefined, a, LONG));
+        }
+        catch (e) {
+            return err(e);
+        }
+    });
+    server.registerTool("revit_sync_status", {
+        title: "Worksharing Status",
+        description: `Report worksharing status of the active document: whether it is workshared, the central file path, the current user, and whether there are unsaved changes.
+Call this before revit_sync_with_central.`,
+        inputSchema: z.object({}).strict(),
+        annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    }, async () => {
+        try {
+            return txt(await revitRequest("get", "/sync/status"));
+        }
+        catch (e) {
+            return err(e);
+        }
+    });
+    server.registerTool("revit_sync_with_central", {
+        title: "Synchronize with Central",
+        description: `Synchronize a workshared model with its central file, optionally saving the local file and relinquishing borrowed worksets.
+⚠⚠ 這是最危險的一支：apply=true 會直接寫入中央模型，變更對團隊所有人立即可見，而且無法復原（沒有 undo）。
+一定要先用 apply=false 看它會做什麼、並明確向使用者取得同意後才執行。先用 revit_sync_status 確認這個檔真的是工作共用的本機檔。
+Args:
+  - apply: false = 只回報將做什麼（預設）；true = 真的同步寫入中央檔
+  - comment: sync comment
+  - relinquish: relinquish all borrowed worksets after sync (default true)
+  - compact: compact the central file (slower, default false)
+  - saveLocalBefore / saveLocalAfter: save the local file before / after sync (default true)`,
+        inputSchema: z.object({
+            apply: z.boolean().default(false),
+            comment: z.string().default(""),
+            relinquish: z.boolean().default(true),
+            compact: z.boolean().default(false),
+            saveLocalBefore: z.boolean().default(true),
+            saveLocalAfter: z.boolean().default(true),
+        }).strict(),
+        annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+    }, async (a) => {
+        try {
+            return txt(await revitRequest("post", "/sync", undefined, a, 30 * 60 * 1000));
+        }
+        catch (e) {
+            return err(e);
+        }
+    });
+    server.registerTool("revit_link_cad", {
+        title: "Link CAD (DWG) files",
+        description: `Link DWG files into the floor plan of a given level.
+⚠ 沒有 apply／dryRun 預覽開關：每次呼叫都直接開 Transaction 寫入模型。請先確認路徑與樓層再呼叫。
+Args:
+  - document: target document keyword; omit = active document
+  - paths: full paths of the DWGs to link
+  - level: which level's floor plan to link into
+  - thisViewOnly: visible in that view only (default false)
+  - pin: pin the link after placing (default true)`,
+        inputSchema: z.object({
+            document: docArg,
+            paths: z.array(z.string().min(1)).min(1).describe("Full paths of the DWG files"),
+            level: z.string().optional().describe("Level whose floor plan the CAD is linked into"),
+            thisViewOnly: z.boolean().default(false),
+            pin: z.boolean().default(true),
+        }).strict(),
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    }, async (a) => {
+        try {
+            return txt(await revitRequest("post", "/links/cad", undefined, a, LONG));
+        }
+        catch (e) {
+            return err(e);
+        }
+    });
+    server.registerTool("revit_move_link", {
+        title: "Move a Revit link instance",
+        description: `Move one Revit link instance, and optionally acquire its shared coordinates / set the project base point elevation.
+⚠ 沒有 apply／dryRun 預覽開關：每次呼叫都直接開 Transaction 寫入模型。
+nameContains must match EXACTLY ONE link, otherwise the handler refuses (deliberate protection against moving the wrong link).
+Args:
+  - document: target document keyword; omit = active document
+  - nameContains: link name keyword, must match exactly one link
+  - dxMm / dyMm / dzMm: translation in mm (default 0)
+  - acquireCoordinates: acquire shared coordinates from the link (default false)
+  - setElevationM: set the project base point elevation (m)`,
+        inputSchema: z.object({
+            document: docArg,
+            nameContains: z.string().optional().describe("Link name keyword; must match exactly one link"),
+            dxMm: z.number().default(0),
+            dyMm: z.number().default(0),
+            dzMm: z.number().default(0),
+            acquireCoordinates: z.boolean().default(false),
+            setElevationM: z.number().optional(),
+        }).strict(),
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    }, async (a) => {
+        try {
+            return txt(await revitRequest("post", "/links/move", undefined, a, LONG));
+        }
+        catch (e) {
+            return err(e);
+        }
+    });
 }
 //# sourceMappingURL=docs.js.map

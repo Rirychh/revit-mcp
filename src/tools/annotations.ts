@@ -391,4 +391,40 @@ Args:
       }
     }
   );
+
+  // ── revit_delete_view_tags ───────────────────────────────────────────────
+  // revit_tag_elements 跑錯時的退路。
+  server.registerTool(
+    "revit_delete_view_tags",
+    {
+      title: "Delete tags in a view",
+      description: `刪掉某個視圖裡的標籤（revit_tag_elements 標錯時的退路）。
+tagIds 若有給，tagFamilyName / tagTypeName / blankTextOnly 一律被忽略。
+⚠ apply=true 會直接刪除模型元素、沒有二次確認，而且除了在 Revit 視窗按 Ctrl+Z 沒有其他還原方式。
+一律先用 apply=false 預檢，把要刪的清單給使用者確認後再執行。沒有任何過濾條件時，apply=true 會刪掉該視圖裡「所有」標籤。
+Args:
+  - viewId: 視圖 ElementId
+  - tagIds: 指定要刪的標籤 ElementId；給了就忽略其他過濾條件
+  - tagFamilyName / tagTypeName: 只刪這個標籤族／類型的
+  - blankTextOnly: 只刪文字為空的標籤（預設 false）
+  - apply: false = 預檢（只列出將刪除的標籤，不改模型）；確認後再用 true 執行`,
+      inputSchema: z.object({
+        viewId:        z.number().int().describe("視圖 ElementId"),
+        tagIds:        z.array(z.number().int()).optional().describe("指定要刪的標籤 ElementId；給了就忽略其他過濾條件"),
+        tagFamilyName: z.string().optional(),
+        tagTypeName:   z.string().optional(),
+        blankTextOnly: z.boolean().default(false),
+        apply:         z.boolean().default(false),
+      }).strict(),
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+    },
+    async (a) => {
+      try {
+        const r = await revitRequest<unknown>("post", "/annotations/deletetags", undefined, a);
+        return { content: [{ type: "text", text: "```json\n" + JSON.stringify(r, null, 2) + "\n```" }], structuredContent: r as Record<string, unknown> };
+      } catch (e) {
+        return { content: [{ type: "text", text: `Error: ${e instanceof Error ? e.message : e}` }] };
+      }
+    }
+  );
 }

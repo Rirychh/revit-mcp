@@ -20,6 +20,13 @@ interface CloseLoopResult {
   failed: string[];
 }
 
+type Any = Record<string, unknown>;
+const ok  = (d: unknown) => ({ content: [{ type: "text" as const, text: "```json\n" + JSON.stringify(d, null, 2) + "\n```" }], structuredContent: d as Any });
+const err = (e: unknown) => ({ content: [{ type: "text" as const, text: `Error: ${e instanceof Error ? e.message : e}` }] });
+const W = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false };
+const R = { readOnlyHint: true,  destructiveHint: false, idempotentHint: true,  openWorldHint: false };
+const applyDesc = "false = 預檢（只回報將做什麼，不改模型）；確認後再用 true 執行";
+
 export function registerElementTools(server: McpServer): void {
 
   // ── revit_list_elements ──────────────────────────────────────────────────
@@ -482,4 +489,107 @@ Args:
       }
     }
   );
+
+  // ── revit_rotate_elements ────────────────────────────────────────────────
+  server.registerTool("revit_rotate_elements", {
+    title: "Rotate elements",
+    description: `繞任意軸旋轉指定元件。
+Args:
+  - ids: 要旋轉的元件 ElementId（至少一筆）
+  - angleDeg: 旋轉角度（度，預設 90）
+  - axis: auto（取 bounding box 最薄的軸，預設）｜x｜y｜z
+  - origin: location（元件位置點，預設）｜bboxcenter
+  - apply: ${applyDesc}`,
+    inputSchema: z.object({
+      ids:      z.array(z.number().int()).min(1).describe("要旋轉的元件 ElementId"),
+      angleDeg: z.number().default(90).describe("旋轉角度（度）"),
+      axis:     z.enum(["auto", "x", "y", "z"]).default("auto"),
+      origin:   z.enum(["location", "bboxcenter"]).default("location"),
+      apply:    z.boolean().default(false),
+    }).strict(), annotations: W,
+  }, async (a) => { try { return ok(await revitRequest<Any>("post", "/elements/rotate", undefined, a)); } catch (e) { return err(e); } });
+
+  // ── revit_align_elements_upright ─────────────────────────────────────────
+  server.registerTool("revit_align_elements_upright", {
+    title: "Align wall-hosted family instances upright",
+    description: `把工作平面基礎的牆面族實例統一轉正（指定族的某個軸對齊世界上方）。
+familyName 與 ids 給其一（都給時 ids 優先）；兩個都沒給會直接擋下不送請求。
+Args:
+  - familyName: 族名
+  - ids: 元件 ElementId
+  - upAxis: 族的哪個軸要朝世界上方（X｜Y，預設 Y）
+  - includeGrouped: 一併處理群組內的實例（預設 false）
+  - tolDeg: 容許誤差（度），差距小於此值就跳過（預設 1）
+  - apply: ${applyDesc}`,
+    inputSchema: z.object({
+      familyName:     z.string().optional().describe("族名；與 ids 二擇一"),
+      ids:            z.array(z.number().int()).optional().describe("元件 ElementId；與 familyName 二擇一（優先）"),
+      upAxis:         z.enum(["X", "Y"]).default("Y"),
+      apply:          z.boolean().default(false),
+      includeGrouped: z.boolean().default(false),
+      tolDeg:         z.number().default(1),
+    }).strict(), annotations: W,
+  }, async (a) => {
+    if (!a.familyName && !(a.ids && a.ids.length))
+      return err("請提供 familyName 或 ids 其中之一（handler 兩者皆無時會丟錯）。");
+    try { return ok(await revitRequest<Any>("post", "/elements/align-upright", undefined, a)); } catch (e) { return err(e); }
+  });
+
+  // ── revit_find_element_constraints ───────────────────────────────────────
+  server.registerTool("revit_find_element_constraints", {
+    title: "Find constraints referencing elements",
+    description: `唯讀：找出哪些尺寸標註／對齊約束參考到指定元件。元件搬不動、改不了時用來查兇手。
+Args:
+  - ids: 要查約束的元件 ElementId`,
+    inputSchema: z.object({
+      ids: z.array(z.number().int()).min(1).describe("要查約束的元件 ElementId"),
+    }).strict(), annotations: R,
+  }, async (a) => { try { return ok(await revitRequest<Any>("post", "/elements/constraints", undefined, a)); } catch (e) { return err(e); } });
+
+  // ── revit_ungroup_groups ─────────────────────────────────────────────────
+  server.registerTool("revit_ungroup_groups", {
+    title: "Ungroup group instances",
+    description: `解除指定的群組實例（只動被指名的 groupIds）。
+⚠ apply=true 會直接寫入模型，解除群組後除了在 Revit 視窗按 Ctrl+Z 沒有其他還原方式 —— 執行前請先用 apply=false 預檢並向使用者確認。
+Args:
+  - groupIds: 群組實例 ElementId
+  - apply: ${applyDesc}`,
+    inputSchema: z.object({
+      groupIds: z.array(z.number().int()).min(1).describe("群組實例 ElementId"),
+      apply:    z.boolean().default(false),
+    }).strict(), annotations: { ...W, destructiveHint: true },
+  }, async (a) => { try { return ok(await revitRequest<Any>("post", "/groups/ungroup", undefined, a)); } catch (e) { return err(e); } });
+
+  // ── revit_snap_elements_to_grid ──────────────────────────────────────────
+  server.registerTool("revit_snap_elements_to_grid", {
+    title: "Snap elements to a ceiling module grid",
+    description: `把既有元件的平面位置吸附到天花模矩格線（只動 XY，不動高程）。
+elementIds 若有給，levelName / categories / familyNames / hostIds / bbox 一律被忽略。
+bbox 要給就得四個邊界都給（minX/minY/maxX/maxY），只給一部分的話範圍過濾形同沒設，會選到整個模型。
+Args:
+  - elementIds: 指定元件；給了就忽略其他過濾條件
+  - levelName / categories / familyNames / hostIds: 過濾條件
+  - bbox: XY 範圍過濾（mm，專案座標），四個邊界都必填
+  - moduleMm: 格線模矩（mm，預設 600）
+  - originX / originY: 格線原點（mm，預設 0）；未給時 handler 會用 sampleCount 取樣推估
+  - target: center（格子中心，預設）｜line（格線交點）
+  - sampleCount: 推估格線原點時的取樣數（預設 8）
+  - dryRun: true = 預檢（預設）；false 才會寫入模型`,
+    inputSchema: z.object({
+      elementIds:  z.array(z.number().int()).optional(),
+      levelName:   z.string().optional(),
+      categories:  z.array(z.string()).optional(),
+      familyNames: z.array(z.string()).optional(),
+      hostIds:     z.array(z.number().int()).optional(),
+      bbox: z.object({
+        minX: z.number(), minY: z.number(), maxX: z.number(), maxY: z.number(),
+      }).strict().optional().describe("XY 範圍過濾（mm）；四個邊界都要給"),
+      moduleMm:    z.number().positive().default(600),
+      originX:     z.number().optional(),
+      originY:     z.number().optional(),
+      target:      z.enum(["center", "line"]).default("center"),
+      sampleCount: z.number().int().min(1).max(200).default(8),
+      dryRun:      z.boolean().default(true),
+    }).strict(), annotations: W,
+  }, async (a) => { try { return ok(await revitRequest<Any>("post", "/elements/snap", undefined, a)); } catch (e) { return err(e); } });
 }

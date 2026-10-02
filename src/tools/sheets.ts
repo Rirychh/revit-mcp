@@ -136,4 +136,22 @@ Args:
       apply: z.boolean().default(false),
     }).strict(), annotations: W,
   }, async (a) => { try { return ok(await revitRequest<Any>("post", "/revisions/cloud-notes", undefined, a, 10 * 60 * 1000)); } catch (e) { return err(e); } });
+
+  server.registerTool("revit_batch_create_sheets", {
+    title: "Batch create empty sheets",
+    description: `批次建立空圖紙（自動沿用標題欄類型，已存在的圖號跳過）。
+與 revit_create_sheet 的差別：這支只建空圖紙、可一次很多張，不放視圖、不設起始畫面。
+Args:
+  - sheets: [{number, name}]
+  - titleblockFrom: 複製哪張圖紙（圖號）的標題欄類型；省略則取任一種
+  - dryRun: true = 預檢（預設）；false 才會寫入模型`,
+    inputSchema: z.object({
+      sheets: z.array(z.object({
+        number: z.string().min(1).describe("圖號"),
+        name:   z.string().min(1).describe("圖名"),
+      }).strict()).min(1),
+      titleblockFrom: z.string().optional(),
+      dryRun: z.boolean().default(true),
+    }).strict(), annotations: W,
+  }, async (a) => { try { return ok(await revitRequest<Any>("post", "/sheets/batch-create", undefined, a, 10 * 60 * 1000)); } catch (e) { return err(e); } });
 }

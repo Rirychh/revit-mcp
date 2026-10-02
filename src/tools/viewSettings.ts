@@ -66,4 +66,21 @@ Args:
       apply: z.boolean().default(false),
     }).strict(), annotations: { ...W, destructiveHint: true },
   }, async (a) => { try { return ok(await revitRequest<Any>("post", "/links/delete-elements", undefined, a, 10 * 60 * 1000)); } catch (e) { return err(e); } });
+
+  // ── revit_update_view_properties ─────────────────────────────────────────
+  server.registerTool("revit_update_view_properties", {
+    title: "Update a view's scale / name",
+    description: `修改視圖的比例與名稱。對任何視圖都有效（路由字面在 /drafting 下只是歷史因素）。
+⚠ 這支沒有 apply／dryRun 預覽開關：每次呼叫都直接開 Transaction 寫入模型。請先確認 viewId 與新值再呼叫。
+scale 與 name 兩個都省略時不會有任何變更（白跑一次交易）。
+Args:
+  - viewId: 視圖 ElementId
+  - scale: 新比例分母（1:n）；省略＝不改
+  - name: 新視圖名稱；省略或空白＝不改`,
+    inputSchema: z.object({
+      viewId: z.number().int().describe("視圖 ElementId"),
+      scale:  z.number().int().positive().optional().describe("新比例分母（1:n）；省略＝不改"),
+      name:   z.string().optional().describe("新視圖名稱；省略或空白＝不改"),
+    }).strict(), annotations: W,
+  }, async (a) => { try { return ok(await revitRequest<Any>("post", "/drafting/view/update", undefined, a)); } catch (e) { return err(e); } });
 }
