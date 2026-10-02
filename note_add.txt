@@ -1,0 +1,1 @@
+【版本】2026/10/02 下午更新（只更新 revit-mcp-server.zip，Revit 外掛不變）：新增 MCP 工具 revit_place_views（把視圖放進既有圖紙）、revit_sheet_layout（查圖框尺寸與已放視埠位置）。多個 Revit 同時開著時的防呆：會改模型的工具都多一個 document 參數（作用中檔名關鍵字），有給就自動切到開著該檔的 Revit；沒給且開了兩個以上 Revit 就擋下不執行，需先用 document 或 revit_use_instance 指定；指定後該 Revit 若換了作用中檔案也會擋下；每次執行結果第一行標出實際作用的 port 與檔名。更新方式同安裝：關閉 Revit → 雙擊 HTA → 重啟 Claude Desktop。上一版 zip 備份於「_舊版_20261002」。
