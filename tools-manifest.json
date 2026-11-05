@@ -3,8 +3,8 @@
   "title": "Revit MCP tool manifest — single source of truth",
   "authority": "RevitHttpServer.Route() in RevitHttpServer.cs is the authoritative capability list. Every arm of that routing table has exactly one entry in tools[]. If you add a route, add an entry here in the same commit.",
   "naming": "Tool names follow the TypeScript MCP server (revit-mcp/src/tools/*.ts), because those are the names the user already calls from Claude Desktop. Where a route had no TS tool, a new name was coined in the same revit_<verb>_<noun> style.",
-  "routeArmCount": 86,
-  "toolCount": 86,
+  "routeArmCount": 105,
+  "toolCount": 105,
   "consumers": {
     "panel": "RevitMcpAddin Ai/RevitTools.cs — the Claude chat panel inside the Revit window. Loads this file as an embedded resource and generates its Anthropic tool definitions from it. Calls RevitHttpServer.Route() directly (in-process, via RevitApiExecutor/ExternalEvent) — it never goes over HTTP, so no token is involved.",
     "mcp": "revit-mcp/src/index.ts — the Node MCP server for Claude Desktop. Goes over authenticated HTTP. NOT yet generated from this manifest; see tsCoverage on each entry."
@@ -1661,7 +1661,7 @@
       "pathParams": [],
       "tsTool": "revit_create_room_views",
       "tsCoverage": "covered",
-      "notes": "空 body 會丟錯，至少送 {}。planName/elevName 支援 {room}、{name}、{level} 代換。",
+      "notes": "空 body 會丟錯，至少送 {}。planName/elevName 支援 {room}、{name}、{level} 代換。 2026-11-04：可讀連結模型房間（includeLinks）、指定視圖類型、沿用既有平面圖當立面宿主（hostPlanViewId + createPlan=false）。",
       "input_schema": {
         "type": "object",
         "properties": {
@@ -1739,6 +1739,28 @@
           "elevAngleDeg": {
             "type": "number",
             "description": "直接指定立面角度（度），覆寫 alignElevToRoom"
+          },
+          "includeLinks": {
+            "type": "boolean",
+            "default": true,
+            "description": "也搜尋 Revit 連結模型裡的房間（座標自動轉成主模型座標）"
+          },
+          "createPlan": {
+            "type": "boolean",
+            "default": true,
+            "description": "是否另建平面放大圖"
+          },
+          "hostPlanViewId": {
+            "type": "integer",
+            "description": "立面標記要放在哪張既有平面圖上；createPlan=false 時必填"
+          },
+          "planTypeName": {
+            "type": "string",
+            "description": "平面視圖類型名稱（可部分比對）"
+          },
+          "elevTypeName": {
+            "type": "string",
+            "description": "立面視圖類型名稱（可部分比對），如「建築立面 1/30-廁所立面」"
           }
         }
       },
@@ -2740,6 +2762,60 @@
         "required": [
           "viewIds",
           "categories"
+        ]
+      }
+    },
+    {
+      "name": "revit_show_grids_3d",
+      "method": "POST",
+      "route": "/views/grids3d",
+      "summary": "設定 3D 視圖的「顯示柱線」（Show Grids）：柱線畫在哪些樓層平面上。只有與樓層平面相交的柱線會顯示；此設定不屬於視圖樣板。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_show_grids_3d",
+      "tsCoverage": "covered",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "viewIds": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "minItems": 1,
+            "description": "目標 3D 視圖 ElementId"
+          },
+          "levels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "樓層名稱（或 id 字串）（mode=clear 時可省略）"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "set",
+              "add",
+              "remove",
+              "clear"
+            ],
+            "default": "set",
+            "description": "set＝取代為指定樓層；add＝加入；remove＝移除；clear＝全部關閉"
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "description": "false＝預檢，true＝寫入模型"
+          }
+        },
+        "required": [
+          "viewIds"
         ]
       }
     },
@@ -4030,7 +4106,7 @@
       "pathParams": [],
       "tsTool": "revit_save_document",
       "tsCoverage": "covered",
-      "notes": "沒有 apply 開關，呼叫就存檔。注意：TS 端的 targetGuard 會在呼叫 handler 前把 document 拿掉，所以從 Claude Desktop 叫這支其實永遠只存作用中文件；C# handler 本身是支援 document 的（DocumentOpsHandler.DocReq），面板可以正常指定。",
+      "notes": "沒有 apply 開關，呼叫就存檔。2026-10-03 已修：TS 端 targetGuard 以前會在呼叫 handler 前把 document 剝掉，導致從 Claude Desktop 叫這支永遠只存作用中文件；現在 targetGuard 會偵測「工具自己宣告了 document」（ownDoc），該參數同時用來選 Revit 實例、並原樣轉交給 C# handler（DocumentOpsHandler.DocReq），所以 MCP 與面板行為一致。",
       "input_schema": {
         "type": "object",
         "properties": {
@@ -4102,7 +4178,7 @@
       "pathParams": [],
       "tsTool": "revit_activate_document",
       "tsCoverage": "covered",
-      "notes": "只改作用中文件，不改模型內容。注意：TS 端的 targetGuard 會把 document 拿掉再呼叫，所以從 Claude Desktop 叫這支其實指定不到目標（TS 側的既有問題）；面板走 manifest 會正常帶上。",
+      "notes": "只改作用中文件，不改模型內容。2026-10-03 已修：TS 端 targetGuard 以前會把 document 剝掉再呼叫，導致從 Claude Desktop 叫這支指定不到目標（handler 永遠收到 {}）；現在 targetGuard 偵測到工具自己宣告了 document（ownDoc）時，不覆寫原 schema（必填維持必填），該參數同時用來選 Revit 實例、並原樣轉交 handler。選實例時對 ownDoc 工具放寬為「該檔在那個 Revit 裡有開著」即可，不必是作用中檔案 —— 否則這支要指定的正好是「還不是作用中」的那個檔，會被擋死。",
       "input_schema": {
         "type": "object",
         "properties": {
@@ -4759,6 +4835,1032 @@
           "viewId",
           "elementIds"
         ]
+      }
+    },
+    {
+      "name": "revit_check_clashes",
+      "method": "POST",
+      "route": "/analysis/clashes",
+      "summary": "碰撞檢查（唯讀）：兩組品類之間的實體幾何硬碰撞，回報兩側元件與位置（mm）。",
+      "readOnly": true,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_check_clashes",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "ported from Demolinator/revit-mcp-server (MIT) feature set; reimplemented in C#",
+      "notes": "大模型可能跑很久（MCP 端逾時 10 分鐘）。連結模型不在範圍內。",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "setA": {
+            "type": "array",
+            "description": "品類清單（OST_ 名稱、英文別名或品類顯示名）",
+            "items": {
+              "type": "string"
+            }
+          },
+          "setB": {
+            "type": "array",
+            "description": "第二組品類；省略＝setA 自己互查",
+            "items": {
+              "type": "string"
+            }
+          },
+          "levels": {
+            "type": "array",
+            "description": "只看這些樓層",
+            "items": {
+              "type": "string"
+            }
+          },
+          "maxClashes": {
+            "type": "integer",
+            "description": "最多回報幾組",
+            "minimum": 1,
+            "maximum": 5000,
+            "default": 200
+          },
+          "csvPath": {
+            "type": "string",
+            "description": "給完整路徑則寫出 CSV（UTF-8 BOM）"
+          }
+        }
+      }
+    },
+    {
+      "name": "revit_material_quantities",
+      "method": "POST",
+      "route": "/analysis/material-quantities",
+      "summary": "材料數量（唯讀）：依材料彙總材料體積（m³）與面積（m²）。",
+      "readOnly": true,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_material_quantities",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "ported from Demolinator/revit-mcp-server (MIT) feature set; reimplemented in C#",
+      "notes": "不等於估驗數量（未扣搭接、損耗）。",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "categories": {
+            "type": "array",
+            "description": "只算這些品類",
+            "items": {
+              "type": "string"
+            }
+          },
+          "groupBy": {
+            "type": "string",
+            "description": "彙總方式",
+            "enum": [
+              "material",
+              "category-material"
+            ],
+            "default": "material"
+          },
+          "csvPath": {
+            "type": "string",
+            "description": "給完整路徑則寫出 CSV（UTF-8 BOM）"
+          }
+        }
+      }
+    },
+    {
+      "name": "revit_export_room_data",
+      "method": "GET",
+      "route": "/analysis/rooms",
+      "summary": "房間資料（唯讀）：編號、名稱、樓層、面積、周長、體積、可選邊界座標。",
+      "readOnly": true,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_export_room_data",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "ported from Demolinator/revit-mcp-server (MIT) feature set; reimplemented in C#",
+      "notes": "",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "level": {
+            "type": "string",
+            "description": "只看這個樓層"
+          },
+          "includeBoundary": {
+            "type": "boolean",
+            "description": "是否附邊界座標",
+            "default": false
+          },
+          "csvPath": {
+            "type": "string",
+            "description": "給完整路徑則寫出 CSV（UTF-8 BOM）"
+          }
+        }
+      }
+    },
+    {
+      "name": "revit_model_statistics",
+      "method": "GET",
+      "route": "/analysis/statistics",
+      "summary": "模型統計（唯讀）：各品類實例數、族群、類型、圖紙、樓層、房間、警告、視圖數。",
+      "readOnly": true,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_model_statistics",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "ported from Demolinator/revit-mcp-server (MIT) feature set; reimplemented in C#",
+      "notes": "",
+      "input_schema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "revit_get_selection",
+      "method": "GET",
+      "route": "/selection",
+      "summary": "讀取使用者目前在 Revit 中選取的元件（唯讀）。",
+      "readOnly": true,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_get_selection",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "ported from Demolinator/revit-mcp-server (MIT) feature set; reimplemented in C#",
+      "notes": "",
+      "input_schema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "revit_create_ducts",
+      "method": "POST",
+      "route": "/mep/ducts",
+      "summary": "建立風管（兩點一段，可多段）。apply=false 預檢。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_create_ducts",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "ported from Demolinator/revit-mcp-server (MIT) feature set; reimplemented in C#",
+      "notes": "不會自動產生接頭。",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "segments": {
+            "type": "array",
+            "description": "[{start,end}]",
+            "items": {
+              "type": "object",
+              "properties": {
+                "start": {
+                  "type": "array",
+                  "description": "[x, y, z] mm；缺 z 時為 0",
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 2,
+                  "maxItems": 3
+                },
+                "end": {
+                  "type": "array",
+                  "description": "[x, y, z] mm；缺 z 時為 0",
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 2,
+                  "maxItems": 3
+                }
+              },
+              "required": [
+                "start",
+                "end"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 500
+          },
+          "ductType": {
+            "type": "string",
+            "description": "風管類型"
+          },
+          "systemType": {
+            "type": "string",
+            "description": "風管系統類型"
+          },
+          "level": {
+            "type": "string",
+            "description": "參考樓層"
+          },
+          "widthMm": {
+            "type": "number",
+            "description": "矩形寬"
+          },
+          "heightMm": {
+            "type": "number",
+            "description": "矩形高"
+          },
+          "diameterMm": {
+            "type": "number",
+            "description": "圓形直徑"
+          },
+          "apply": {
+            "type": "boolean",
+            "description": "false＝預檢（不改模型），true＝執行",
+            "default": false
+          }
+        },
+        "required": [
+          "segments"
+        ]
+      }
+    },
+    {
+      "name": "revit_create_pipes",
+      "method": "POST",
+      "route": "/mep/pipes",
+      "summary": "建立水管（兩點一段，可多段）。apply=false 預檢。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_create_pipes",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "ported from Demolinator/revit-mcp-server (MIT) feature set; reimplemented in C#",
+      "notes": "不會自動產生管件。",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "segments": {
+            "type": "array",
+            "description": "[{start,end}]",
+            "items": {
+              "type": "object",
+              "properties": {
+                "start": {
+                  "type": "array",
+                  "description": "[x, y, z] mm；缺 z 時為 0",
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 2,
+                  "maxItems": 3
+                },
+                "end": {
+                  "type": "array",
+                  "description": "[x, y, z] mm；缺 z 時為 0",
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 2,
+                  "maxItems": 3
+                }
+              },
+              "required": [
+                "start",
+                "end"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 500
+          },
+          "pipeType": {
+            "type": "string",
+            "description": "水管類型"
+          },
+          "systemType": {
+            "type": "string",
+            "description": "管路系統類型"
+          },
+          "level": {
+            "type": "string",
+            "description": "參考樓層"
+          },
+          "diameterMm": {
+            "type": "number",
+            "description": "管徑"
+          },
+          "apply": {
+            "type": "boolean",
+            "description": "false＝預檢（不改模型），true＝執行",
+            "default": false
+          }
+        },
+        "required": [
+          "segments"
+        ]
+      }
+    },
+    {
+      "name": "revit_create_mep_system",
+      "method": "POST",
+      "route": "/mep/systems",
+      "summary": "把設備／末端的空接頭組成風管或管路系統。apply=false 預檢。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_create_mep_system",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "ported from Demolinator/revit-mcp-server (MIT) feature set; reimplemented in C#",
+      "notes": "",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "duct 或 pipe",
+            "enum": [
+              "duct",
+              "pipe"
+            ],
+            "default": "duct"
+          },
+          "elementIds": {
+            "type": "array",
+            "description": "設備／末端元件 id",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "systemType": {
+            "type": "string",
+            "description": "系統類型"
+          },
+          "name": {
+            "type": "string",
+            "description": "系統名稱"
+          },
+          "apply": {
+            "type": "boolean",
+            "description": "false＝預檢（不改模型），true＝執行",
+            "default": false
+          }
+        },
+        "required": [
+          "elementIds"
+        ]
+      }
+    },
+    {
+      "name": "revit_create_grids",
+      "method": "POST",
+      "route": "/grids",
+      "summary": "建立網格線。apply=false 預檢。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_create_grids",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "ported from Demolinator/revit-mcp-server (MIT) feature set; reimplemented in C#",
+      "notes": "",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "grids": {
+            "type": "array",
+            "description": "[{name?,start,end}]",
+            "minItems": 1,
+            "maxItems": 300,
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "start": {
+                  "type": "array",
+                  "description": "[x, y] mm",
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 2,
+                  "maxItems": 2
+                },
+                "end": {
+                  "type": "array",
+                  "description": "[x, y] mm",
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 2,
+                  "maxItems": 2
+                }
+              },
+              "required": [
+                "start",
+                "end"
+              ]
+            }
+          },
+          "apply": {
+            "type": "boolean",
+            "description": "false＝預檢（不改模型），true＝執行",
+            "default": false
+          }
+        },
+        "required": [
+          "grids"
+        ]
+      }
+    },
+    {
+      "name": "revit_create_structural_framing",
+      "method": "POST",
+      "route": "/structural-framing",
+      "summary": "建立結構梁。apply=false 預檢。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_create_structural_framing",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "ported from Demolinator/revit-mcp-server (MIT) feature set; reimplemented in C#",
+      "notes": "",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "beams": {
+            "type": "array",
+            "description": "[{start,end,level?}]",
+            "minItems": 1,
+            "maxItems": 500,
+            "items": {
+              "type": "object",
+              "properties": {
+                "start": {
+                  "type": "array",
+                  "description": "[x, y, z] mm；缺 z 時為 0",
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 2,
+                  "maxItems": 3
+                },
+                "end": {
+                  "type": "array",
+                  "description": "[x, y, z] mm；缺 z 時為 0",
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 2,
+                  "maxItems": 3
+                },
+                "level": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "start",
+                "end"
+              ]
+            }
+          },
+          "familyType": {
+            "type": "string",
+            "description": "「族群: 類型」或類型名"
+          },
+          "level": {
+            "type": "string",
+            "description": "預設參考樓層"
+          },
+          "apply": {
+            "type": "boolean",
+            "description": "false＝預檢（不改模型），true＝執行",
+            "default": false
+          }
+        },
+        "required": [
+          "beams"
+        ]
+      }
+    },
+    {
+      "name": "revit_create_rooms",
+      "method": "POST",
+      "route": "/rooms/create",
+      "summary": "在點位建立房間。apply=false 預檢。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_create_rooms",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "ported from Demolinator/revit-mcp-server (MIT) feature set; reimplemented in C#",
+      "notes": "",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "rooms": {
+            "type": "array",
+            "description": "[{level?,point,name?,number?}]",
+            "minItems": 1,
+            "maxItems": 500,
+            "items": {
+              "type": "object",
+              "properties": {
+                "level": {
+                  "type": "string"
+                },
+                "point": {
+                  "type": "array",
+                  "description": "[x, y] mm",
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 2,
+                  "maxItems": 2
+                },
+                "name": {
+                  "type": "string"
+                },
+                "number": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "point"
+              ]
+            }
+          },
+          "level": {
+            "type": "string",
+            "description": "預設樓層"
+          },
+          "apply": {
+            "type": "boolean",
+            "description": "false＝預檢（不改模型），true＝執行",
+            "default": false
+          }
+        },
+        "required": [
+          "rooms"
+        ]
+      }
+    },
+    {
+      "name": "revit_create_room_separation",
+      "method": "POST",
+      "route": "/rooms/separation",
+      "summary": "建立房間分隔線。apply=false 預檢。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_create_room_separation",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "ported from Demolinator/revit-mcp-server (MIT) feature set; reimplemented in C#",
+      "notes": "",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "lines": {
+            "type": "array",
+            "description": "[{start,end}]",
+            "items": {
+              "type": "object",
+              "properties": {
+                "start": {
+                  "type": "array",
+                  "description": "[x, y] mm",
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 2,
+                  "maxItems": 2
+                },
+                "end": {
+                  "type": "array",
+                  "description": "[x, y] mm",
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 2,
+                  "maxItems": 2
+                }
+              },
+              "required": [
+                "start",
+                "end"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 1000
+          },
+          "viewId": {
+            "type": "integer",
+            "description": "平面視圖 id"
+          },
+          "level": {
+            "type": "string",
+            "description": "樓層名"
+          },
+          "apply": {
+            "type": "boolean",
+            "description": "false＝預檢（不改模型），true＝執行",
+            "default": false
+          }
+        },
+        "required": [
+          "lines"
+        ]
+      }
+    },
+    {
+      "name": "revit_create_detail_lines",
+      "method": "POST",
+      "route": "/detail-lines",
+      "summary": "在視圖畫詳圖線。apply=false 預檢。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_create_detail_lines",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "ported from Demolinator/revit-mcp-server (MIT) feature set; reimplemented in C#",
+      "notes": "",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "viewId": {
+            "type": "integer",
+            "description": "視圖 id"
+          },
+          "lines": {
+            "type": "array",
+            "description": "[{start,end}]",
+            "items": {
+              "type": "object",
+              "properties": {
+                "start": {
+                  "type": "array",
+                  "description": "[x, y] mm",
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 2,
+                  "maxItems": 2
+                },
+                "end": {
+                  "type": "array",
+                  "description": "[x, y] mm",
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 2,
+                  "maxItems": 2
+                }
+              },
+              "required": [
+                "start",
+                "end"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 2000
+          },
+          "lineStyle": {
+            "type": "string",
+            "description": "線型名稱"
+          },
+          "apply": {
+            "type": "boolean",
+            "description": "false＝預檢（不改模型），true＝執行",
+            "default": false
+          }
+        },
+        "required": [
+          "viewId",
+          "lines"
+        ]
+      }
+    },
+    {
+      "name": "revit_create_schedule",
+      "method": "POST",
+      "route": "/schedules",
+      "summary": "建立明細表並加入欄位。apply=false 預檢並列出可用欄位。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_create_schedule",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "ported from Demolinator/revit-mcp-server (MIT) feature set; reimplemented in C#",
+      "notes": "預檢會開一個一定回滾的交易讀取可用欄位。",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "category": {
+            "type": "string",
+            "description": "品類",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string",
+            "description": "明細表名稱",
+            "minLength": 1
+          },
+          "fields": {
+            "type": "array",
+            "description": "欄位顯示名",
+            "items": {
+              "type": "string"
+            },
+            "default": []
+          },
+          "apply": {
+            "type": "boolean",
+            "description": "false＝預檢（不改模型），true＝執行",
+            "default": false
+          }
+        },
+        "required": [
+          "category",
+          "name"
+        ]
+      }
+    },
+    {
+      "name": "revit_mirror_elements",
+      "method": "POST",
+      "route": "/elements/mirror",
+      "summary": "鏡射元件（預設保留原件）。apply=false 預檢。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_mirror_elements",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "ported from Demolinator/revit-mcp-server (MIT) feature set; reimplemented in C#",
+      "notes": "",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "ids": {
+            "type": "array",
+            "description": "元件 id",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "axis": {
+            "type": "string",
+            "description": "x 或 y",
+            "enum": [
+              "x",
+              "y"
+            ],
+            "default": "y"
+          },
+          "origin": {
+            "type": "array",
+            "description": "[x, y] mm",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "plane": {
+            "type": "object",
+            "description": "鏡射面",
+            "properties": {
+              "origin": {
+                "type": "array",
+                "description": "[x, y, z] mm；缺 z 時為 0",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 2,
+                "maxItems": 3
+              },
+              "normal": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              }
+            },
+            "required": [
+              "origin",
+              "normal"
+            ]
+          },
+          "copy": {
+            "type": "boolean",
+            "description": "保留原件",
+            "default": true
+          },
+          "apply": {
+            "type": "boolean",
+            "description": "false＝預檢（不改模型），true＝執行",
+            "default": false
+          }
+        },
+        "required": [
+          "ids"
+        ]
+      }
+    },
+    {
+      "name": "revit_color_by_parameter",
+      "method": "POST",
+      "route": "/views/color-by-parameter",
+      "summary": "依參數值在視圖中上色（元件覆寫）。apply=false 預檢。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_color_by_parameter",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "ported from Demolinator/revit-mcp-server (MIT) feature set; reimplemented in C#",
+      "notes": "",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "viewId": {
+            "type": "integer",
+            "description": "視圖 id；省略＝作用中視圖"
+          },
+          "category": {
+            "type": "string",
+            "description": "品類",
+            "minLength": 1
+          },
+          "parameter": {
+            "type": "string",
+            "description": "參數名稱",
+            "minLength": 1
+          },
+          "apply": {
+            "type": "boolean",
+            "description": "false＝預檢（不改模型），true＝執行",
+            "default": false
+          }
+        },
+        "required": [
+          "category",
+          "parameter"
+        ]
+      }
+    },
+    {
+      "name": "revit_clear_view_overrides",
+      "method": "POST",
+      "route": "/views/clear-overrides",
+      "summary": "清除視圖中元件的圖形覆寫。apply=false 預檢。",
+      "readOnly": false,
+      "destructive": true,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_clear_view_overrides",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "ported from Demolinator/revit-mcp-server (MIT) feature set; reimplemented in C#",
+      "notes": "ids 與 category 都省略會清掉視圖中所有元件覆寫，包括手動設定的。",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "viewId": {
+            "type": "integer",
+            "description": "視圖 id；省略＝作用中視圖"
+          },
+          "ids": {
+            "type": "array",
+            "description": "只清這些元件",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "category": {
+            "type": "string",
+            "description": "只清這個品類"
+          },
+          "apply": {
+            "type": "boolean",
+            "description": "false＝預檢（不改模型），true＝執行",
+            "default": false
+          }
+        }
+      }
+    },
+    {
+      "name": "revit_load_families",
+      "method": "POST",
+      "route": "/families/load",
+      "summary": "從 .rfa 載入族群。apply=false 預檢。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_load_families",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "ported from Demolinator/revit-mcp-server (MIT) feature set; reimplemented in C#",
+      "notes": "overwrite=true 會覆蓋既有族群的類型參數值。",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "paths": {
+            "type": "array",
+            "description": ".rfa 完整路徑",
+            "items": {
+              "type": "string"
+            }
+          },
+          "folder": {
+            "type": "string",
+            "description": "資料夾路徑"
+          },
+          "overwrite": {
+            "type": "boolean",
+            "description": "覆蓋同名族群",
+            "default": false
+          },
+          "apply": {
+            "type": "boolean",
+            "description": "false＝預檢（不改模型），true＝執行",
+            "default": false
+          }
+        }
       }
     }
   ]
