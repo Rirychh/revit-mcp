@@ -3,8 +3,8 @@
   "title": "Revit MCP tool manifest — single source of truth",
   "authority": "RevitHttpServer.Route() in RevitHttpServer.cs is the authoritative capability list. Every arm of that routing table has exactly one entry in tools[]. If you add a route, add an entry here in the same commit.",
   "naming": "Tool names follow the TypeScript MCP server (revit-mcp/src/tools/*.ts), because those are the names the user already calls from Claude Desktop. Where a route had no TS tool, a new name was coined in the same revit_<verb>_<noun> style.",
-  "routeArmCount": 122,
-  "toolCount": 122,
+  "routeArmCount": 153,
+  "toolCount": 153,
   "consumers": {
     "panel": "RevitMcpAddin Ai/RevitTools.cs — the Claude chat panel inside the Revit window. Loads this file as an embedded resource and generates its Anthropic tool definitions from it. Calls RevitHttpServer.Route() directly (in-process, via RevitApiExecutor/ExternalEvent) — it never goes over HTTP, so no token is involved.",
     "mcp": "revit-mcp/src/index.ts — the Node MCP server for Claude Desktop. Goes over authenticated HTTP. NOT yet generated from this manifest; see tsCoverage on each entry."
@@ -6859,6 +6859,1884 @@
             "type": "integer",
             "description": "每類最多列幾筆樣本",
             "default": 200
+          }
+        },
+        "required": []
+      }
+    },
+    {
+      "name": "revit_move_elements",
+      "method": "POST",
+      "route": "/elements/move",
+      "summary": "依向量移動元件（mm），可一次多個。釘選或在群組內的會跳過並說明。apply=false 預檢。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_move_elements",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "batch 1 of the 'AI as an independent Revit user' plan; independently implemented",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "elementIds": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "元件 id",
+            "minItems": 1,
+            "maxItems": 5000
+          },
+          "deltaMm": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "description": "位移 [dx, dy, dz]（mm，模型座標；dz 可省略）",
+            "minItems": 2,
+            "maxItems": 3
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "description": "false＝預檢（不改模型），true＝執行"
+          }
+        },
+        "required": [
+          "elementIds",
+          "deltaMm"
+        ]
+      }
+    },
+    {
+      "name": "revit_array_elements",
+      "method": "POST",
+      "route": "/elements/array",
+      "summary": "照向量複製元件，count>1 為線性陣列（第 i 份位移 delta×i）。apply=false 預檢。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_array_elements",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "batch 1 of the 'AI as an independent Revit user' plan; independently implemented",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "elementIds": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "元件 id",
+            "minItems": 1,
+            "maxItems": 5000
+          },
+          "deltaMm": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "description": "位移 [dx, dy, dz]（mm，模型座標；dz 可省略）",
+            "minItems": 2,
+            "maxItems": 3
+          },
+          "count": {
+            "type": "integer",
+            "description": "複製幾份",
+            "default": 1
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "description": "false＝預檢（不改模型），true＝執行"
+          }
+        },
+        "required": [
+          "elementIds",
+          "deltaMm"
+        ]
+      }
+    },
+    {
+      "name": "revit_change_type",
+      "method": "POST",
+      "route": "/elements/change-type",
+      "summary": "把元件換成同族群或同品類的其他類型（例如牆換牆類型、門換門類型）。apply=false 預檢並列出可換的類型。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_change_type",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "batch 1 of the 'AI as an independent Revit user' plan; independently implemented",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "elementIds": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "元件 id",
+            "minItems": 1,
+            "maxItems": 5000
+          },
+          "typeName": {
+            "type": "string",
+            "description": "目標類型：「族群: 類型」、類型名或類型 id"
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "description": "false＝預檢（不改模型），true＝執行"
+          }
+        },
+        "required": [
+          "elementIds",
+          "typeName"
+        ]
+      }
+    },
+    {
+      "name": "revit_duplicate_type",
+      "method": "POST",
+      "route": "/types/duplicate",
+      "summary": "複製出新類型（例如新的牆類型），可設定總厚度（牆、樓板、屋頂、天花）與類型參數。apply=false 預檢。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_duplicate_type",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "batch 1 of the 'AI as an independent Revit user' plan; independently implemented",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "sourceType": {
+            "type": "string",
+            "description": "來源類型：「族群: 類型」、類型名或類型 id"
+          },
+          "newName": {
+            "type": "string",
+            "description": "新類型名稱"
+          },
+          "thicknessMm": {
+            "type": "number",
+            "description": "總厚度（mm，只限有複合結構的類型）"
+          },
+          "parameters": {
+            "type": "object",
+            "additionalProperties": {
+              "type": [
+                "string",
+                "number",
+                "integer",
+                "boolean"
+              ]
+            },
+            "description": "類型參數 {名稱: 值}"
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "description": "false＝預檢（不改模型），true＝執行"
+          }
+        },
+        "required": [
+          "sourceType",
+          "newName"
+        ]
+      }
+    },
+    {
+      "name": "revit_join_geometry",
+      "method": "POST",
+      "route": "/geometry/join",
+      "summary": "接合／取消接合／切換接合順序（例如牆與樓板、柱與梁）；也可給一批元件，自動接合彼此相交的組合。apply=false 預檢。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_join_geometry",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "batch 1 of the 'AI as an independent Revit user' plan; independently implemented",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "pairs": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              },
+              "description": "[a, b]",
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "description": "元件組合"
+          },
+          "elementIds": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "一批元件，自動找相交的組合"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "join",
+              "unjoin",
+              "switch"
+            ],
+            "description": "動作",
+            "default": "join"
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "description": "false＝預檢（不改模型），true＝執行"
+          }
+        },
+        "required": []
+      }
+    },
+    {
+      "name": "revit_place_doors_windows",
+      "method": "POST",
+      "route": "/hosted/place",
+      "summary": "把門窗放進牆：給點位會自動找最近的直牆並投影到牆中心線，可設窗台高、翻轉。apply=false 預檢。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_place_doors_windows",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "batch 1 of the 'AI as an independent Revit user' plan; independently implemented",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "familyType": {
+            "type": "string",
+            "description": "門或窗的「族群: 類型」"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "pointMm": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "description": "[x, y]（mm）",
+                  "minItems": 2,
+                  "maxItems": 2
+                },
+                "wallId": {
+                  "type": "integer",
+                  "description": "指定牆（省略自動找最近的）"
+                },
+                "sillHeightMm": {
+                  "type": "number",
+                  "description": "窗台高（mm）"
+                },
+                "flipFacing": {
+                  "type": "boolean",
+                  "description": "翻轉內外"
+                },
+                "flipHand": {
+                  "type": "boolean",
+                  "description": "翻轉左右"
+                }
+              },
+              "required": [
+                "pointMm"
+              ]
+            },
+            "description": "要放的位置",
+            "minItems": 1,
+            "maxItems": 500
+          },
+          "level": {
+            "type": "string",
+            "description": "樓層（通常不用給，沿用牆的樓層）"
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "description": "false＝預檢（不改模型），true＝執行"
+          }
+        },
+        "required": [
+          "familyType",
+          "items"
+        ]
+      }
+    },
+    {
+      "name": "revit_create_ceilings",
+      "method": "POST",
+      "route": "/ceilings",
+      "summary": "建立天花板：依房間（以房間完成面邊界）或指定迴圈，可設離地高度。apply=false 預檢。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_create_ceilings",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "batch 1 of the 'AI as an independent Revit user' plan; independently implemented",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "roomIds": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "依這些房間的邊界建立"
+          },
+          "loops": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "description": "[x, y]（mm）",
+                "minItems": 2,
+                "maxItems": 2
+              },
+              "description": "封閉折線的頂點 [[x,y],...]（mm，不需重複起點）",
+              "minItems": 3
+            },
+            "description": "封閉折線（mm）"
+          },
+          "level": {
+            "type": "string",
+            "description": "loops 用的樓層名稱"
+          },
+          "ceilingType": {
+            "type": "string",
+            "description": "天花類型（省略取第一個）"
+          },
+          "heightMm": {
+            "type": "number",
+            "description": "離樓層高度（mm）"
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "description": "false＝預檢（不改模型），true＝執行"
+          }
+        },
+        "required": []
+      }
+    },
+    {
+      "name": "revit_create_roof",
+      "method": "POST",
+      "route": "/roofs",
+      "summary": "依跡線建立屋頂，可設坡度（每條邊都定義坡度，形成四坡）與基準偏移。apply=false 預檢。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_create_roof",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "batch 1 of the 'AI as an independent Revit user' plan; independently implemented",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "pointsMm": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "description": "[x, y]（mm）",
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "description": "封閉折線的頂點 [[x,y],...]（mm，不需重複起點）",
+            "minItems": 3
+          },
+          "level": {
+            "type": "string",
+            "description": "屋頂所在樓層名稱"
+          },
+          "roofType": {
+            "type": "string",
+            "description": "屋頂類型（省略取第一個）"
+          },
+          "baseOffsetMm": {
+            "type": "number",
+            "description": "基準偏移（mm）"
+          },
+          "slopeDeg": {
+            "type": "number",
+            "description": "坡度（度），0＝平屋頂",
+            "default": 0
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "description": "false＝預檢（不改模型），true＝執行"
+          }
+        },
+        "required": [
+          "pointsMm",
+          "level"
+        ]
+      }
+    },
+    {
+      "name": "revit_create_opening",
+      "method": "POST",
+      "route": "/openings",
+      "summary": "建立開口：牆上矩形開口、跨樓層豎井、樓板／屋頂／天花上的開口。apply=false 預檢。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_create_opening",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "batch 1 of the 'AI as an independent Revit user' plan; independently implemented",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "wall",
+              "shaft",
+              "floor"
+            ],
+            "description": "開口種類"
+          },
+          "wallId": {
+            "type": "integer",
+            "description": "wall：牆 id"
+          },
+          "alongMm": {
+            "type": "number",
+            "description": "wall：離牆起點距離（mm）"
+          },
+          "widthMm": {
+            "type": "number",
+            "description": "wall：寬（mm）"
+          },
+          "sillMm": {
+            "type": "number",
+            "description": "wall：離牆底高（mm）",
+            "default": 0
+          },
+          "heightMm": {
+            "type": "number",
+            "description": "wall：高（mm）"
+          },
+          "pointsMm": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "description": "[x, y]（mm）",
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "description": "封閉折線的頂點 [[x,y],...]（mm，不需重複起點）",
+            "minItems": 3
+          },
+          "bottomLevel": {
+            "type": "string",
+            "description": "shaft：底部樓層"
+          },
+          "topLevel": {
+            "type": "string",
+            "description": "shaft：頂部樓層"
+          },
+          "hostId": {
+            "type": "integer",
+            "description": "floor：樓板／屋頂／天花 id"
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "description": "false＝預檢（不改模型），true＝執行"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      }
+    },
+    {
+      "name": "revit_set_view_range",
+      "method": "POST",
+      "route": "/views/range",
+      "summary": "讀取或設定平面視圖的視圖範圍（頂部、剖切面、底部、視圖深度，相對所屬樓層的偏移 mm）。apply=false 先回報目前值。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_set_view_range",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "batch 2 of the 'AI as an independent Revit user' plan; independently implemented",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "viewIds": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "視圖 id（也可以是視圖樣板 id）",
+            "minItems": 1,
+            "maxItems": 500
+          },
+          "cutMm": {
+            "type": "number",
+            "description": "剖切面偏移（mm）"
+          },
+          "topMm": {
+            "type": "number",
+            "description": "頂部偏移（mm）"
+          },
+          "bottomMm": {
+            "type": "number",
+            "description": "底部偏移（mm）"
+          },
+          "depthMm": {
+            "type": "number",
+            "description": "視圖深度偏移（mm）"
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "description": "false＝預檢（不改模型），true＝執行"
+          }
+        },
+        "required": [
+          "viewIds"
+        ]
+      }
+    },
+    {
+      "name": "revit_set_view_display",
+      "method": "POST",
+      "route": "/views/display",
+      "summary": "設定視圖的詳細等級、視覺樣式、專業、範圍框（可一次多張）。apply=false 先回報目前值。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_set_view_display",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "batch 2 of the 'AI as an independent Revit user' plan; independently implemented",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "viewIds": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "視圖 id（也可以是視圖樣板 id）",
+            "minItems": 1,
+            "maxItems": 500
+          },
+          "detailLevel": {
+            "type": "string",
+            "enum": [
+              "coarse",
+              "medium",
+              "fine"
+            ],
+            "description": "詳細等級"
+          },
+          "displayStyle": {
+            "type": "string",
+            "enum": [
+              "wireframe",
+              "hiddenLine",
+              "shaded",
+              "shadedWithEdges",
+              "consistentColors",
+              "realistic"
+            ],
+            "description": "視覺樣式"
+          },
+          "discipline": {
+            "type": "string",
+            "enum": [
+              "architectural",
+              "structural",
+              "mechanical",
+              "electrical",
+              "plumbing",
+              "coordination"
+            ],
+            "description": "專業"
+          },
+          "scopeBox": {
+            "type": "string",
+            "description": "範圍框名稱；\"none\" 取消"
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "description": "false＝預檢（不改模型），true＝執行"
+          }
+        },
+        "required": [
+          "viewIds"
+        ]
+      }
+    },
+    {
+      "name": "revit_create_view_filter",
+      "method": "POST",
+      "route": "/views/filters",
+      "summary": "建立視圖篩選器（品類＋參數條件）並套到視圖，可設可見性、顏色、半色調、線寬；同名篩選器會直接沿用。apply=false 預檢。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_create_view_filter",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "batch 2 of the 'AI as an independent Revit user' plan; independently implemented",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "篩選器名稱"
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "品類（例如 Walls、Doors、Rooms）",
+            "minItems": 1
+          },
+          "parameter": {
+            "type": "string",
+            "description": "參數名稱"
+          },
+          "operator": {
+            "type": "string",
+            "enum": [
+              "equals",
+              "notEquals",
+              "contains",
+              "notContains",
+              "beginsWith",
+              "greater",
+              "greaterOrEqual",
+              "less",
+              "lessOrEqual"
+            ],
+            "description": "條件",
+            "default": "equals"
+          },
+          "value": {
+            "type": [
+              "string",
+              "number",
+              "integer"
+            ],
+            "description": "比較值"
+          },
+          "valueUnit": {
+            "type": "string",
+            "enum": [
+              "none",
+              "mm",
+              "m2",
+              "m3"
+            ],
+            "description": "數值單位",
+            "default": "none"
+          },
+          "viewIds": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "要套用的視圖或視圖樣板"
+          },
+          "visible": {
+            "type": "boolean",
+            "description": "符合的元件是否顯示",
+            "default": true
+          },
+          "colorRgb": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "[r, g, b]",
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "halftone": {
+            "type": "boolean",
+            "description": "半色調"
+          },
+          "lineWeight": {
+            "type": "integer",
+            "description": "投影線寬 1–16"
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "description": "false＝預檢（不改模型），true＝執行"
+          }
+        },
+        "required": [
+          "name",
+          "categories"
+        ]
+      }
+    },
+    {
+      "name": "revit_create_view_template",
+      "method": "POST",
+      "route": "/views/template-from-view",
+      "summary": "從現有視圖建立視圖樣板（等同「從目前視圖建立樣板」）。apply=false 預檢。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_create_view_template",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "batch 2 of the 'AI as an independent Revit user' plan; independently implemented",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "viewId": {
+            "type": "integer",
+            "description": "來源視圖"
+          },
+          "name": {
+            "type": "string",
+            "description": "樣板名稱"
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "description": "false＝預檢（不改模型），true＝執行"
+          }
+        },
+        "required": [
+          "viewId",
+          "name"
+        ]
+      }
+    },
+    {
+      "name": "revit_set_visibility",
+      "method": "POST",
+      "route": "/views/visibility",
+      "summary": "暫時隔離／隱藏元件或品類、重設暫時隱藏；或永久隱藏／取消隱藏元件。apply=false 預檢。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_set_visibility",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "batch 2 of the 'AI as an independent Revit user' plan; independently implemented",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "viewId": {
+            "type": "integer",
+            "description": "視圖 id"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "isolate",
+              "hide",
+              "isolateCategories",
+              "hideCategories",
+              "resetTemporary",
+              "hidePermanent",
+              "unhidePermanent"
+            ],
+            "description": "動作"
+          },
+          "elementIds": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "元件 id"
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "品類"
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "description": "false＝預檢（不改模型），true＝執行"
+          }
+        },
+        "required": [
+          "viewId",
+          "action"
+        ]
+      }
+    },
+    {
+      "name": "revit_set_section_box",
+      "method": "POST",
+      "route": "/views/section-box",
+      "summary": "設定 3D 視圖剖面框：框住指定元件（外擴 marginMm）或指定範圍，也可關閉。apply=false 預檢。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_set_section_box",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "batch 2 of the 'AI as an independent Revit user' plan; independently implemented",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "viewId": {
+            "type": "integer",
+            "description": "3D 視圖 id"
+          },
+          "elementIds": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "框住這些元件"
+          },
+          "minMm": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "description": "[x,y,z]",
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "maxMm": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "description": "[x,y,z]",
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "marginMm": {
+            "type": "number",
+            "description": "外擴（mm）",
+            "default": 500
+          },
+          "off": {
+            "type": "boolean",
+            "description": "關閉剖面框",
+            "default": false
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "description": "false＝預檢（不改模型），true＝執行"
+          }
+        },
+        "required": [
+          "viewId"
+        ]
+      }
+    },
+    {
+      "name": "revit_create_elevations",
+      "method": "POST",
+      "route": "/views/elevations",
+      "summary": "在平面放一個立面標記，建立指定方向的立面視圖（north＝北向立面，看北側外牆）。apply=false 預檢。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_create_elevations",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "batch 2 of the 'AI as an independent Revit user' plan; independently implemented",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "planViewId": {
+            "type": "integer",
+            "description": "放標記的平面視圖"
+          },
+          "pointMm": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "description": "[x, y]（mm）",
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "faces": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "north",
+                "east",
+                "south",
+                "west"
+              ]
+            },
+            "description": "立面方向"
+          },
+          "scale": {
+            "type": "integer",
+            "description": "比例分母",
+            "default": 100
+          },
+          "namePrefix": {
+            "type": "string",
+            "description": "視圖名稱前綴"
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "description": "false＝預檢（不改模型），true＝執行"
+          }
+        },
+        "required": [
+          "planViewId",
+          "pointMm"
+        ]
+      }
+    },
+    {
+      "name": "revit_create_callout",
+      "method": "POST",
+      "route": "/views/callout",
+      "summary": "在平面、剖面或立面上框一塊建立詳圖索引視圖（可命名、設比例）。apply=false 預檢。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_create_callout",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "batch 2 of the 'AI as an independent Revit user' plan; independently implemented",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "parentViewId": {
+            "type": "integer",
+            "description": "母視圖 id"
+          },
+          "rectUv": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "description": "[u0, v0, u1, v1]（視圖平面座標 mm）",
+            "minItems": 4,
+            "maxItems": 4
+          },
+          "name": {
+            "type": "string",
+            "description": "視圖名稱"
+          },
+          "scale": {
+            "type": "integer",
+            "description": "比例分母"
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "description": "false＝預檢（不改模型），true＝執行"
+          }
+        },
+        "required": [
+          "parentViewId",
+          "rectUv"
+        ]
+      }
+    },
+    {
+      "name": "revit_add_text_notes",
+      "method": "POST",
+      "route": "/annotations/text",
+      "summary": "在任何 2D 視圖或圖紙上放文字註記（可指定文字類型與換行寬度）。apply=false 預檢。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_add_text_notes",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "batch 2 of the 'AI as an independent Revit user' plan; independently implemented",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "viewId": {
+            "type": "integer",
+            "description": "視圖或圖紙 id"
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string",
+                  "description": "文字"
+                },
+                "pointUv": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "description": "視圖平面座標 [u, v]（mm）：u＝視圖右方、v＝視圖上方；平面視圖等於模型 X、Y；圖紙上是圖紙 mm",
+                  "minItems": 2,
+                  "maxItems": 2
+                },
+                "widthMm": {
+                  "type": "number",
+                  "description": "換行寬度（圖紙 mm）"
+                }
+              },
+              "required": [
+                "text",
+                "pointUv"
+              ]
+            },
+            "description": "文字",
+            "minItems": 1,
+            "maxItems": 500
+          },
+          "textType": {
+            "type": "string",
+            "description": "文字類型"
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "description": "false＝預檢（不改模型），true＝執行"
+          }
+        },
+        "required": [
+          "viewId",
+          "notes"
+        ]
+      }
+    },
+    {
+      "name": "revit_add_spot_elevations",
+      "method": "POST",
+      "route": "/annotations/spot-elevations",
+      "summary": "在樓板、屋頂、天花等主體的頂面放高程點（可指定點位，否則取中心）。apply=false 預檢。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_add_spot_elevations",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "batch 2 of the 'AI as an independent Revit user' plan; independently implemented",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "viewId": {
+            "type": "integer",
+            "description": "平面、剖面或立面視圖"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "elementId": {
+                  "type": "integer"
+                },
+                "pointMm": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "description": "[x, y]（mm）",
+                  "minItems": 2,
+                  "maxItems": 2
+                }
+              },
+              "required": [
+                "elementId"
+              ]
+            },
+            "description": "要標的元件",
+            "minItems": 1
+          },
+          "hasLeader": {
+            "type": "boolean",
+            "description": "帶引線",
+            "default": true
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "description": "false＝預檢（不改模型），true＝執行"
+          }
+        },
+        "required": [
+          "viewId",
+          "items"
+        ]
+      }
+    },
+    {
+      "name": "revit_add_filled_regions",
+      "method": "POST",
+      "route": "/annotations/filled-regions",
+      "summary": "在 2D 視圖畫填滿區域（例如材料圖例、範圍示意），可指定填滿區域類型。apply=false 預檢。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_add_filled_regions",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "batch 2 of the 'AI as an independent Revit user' plan; independently implemented",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "viewId": {
+            "type": "integer",
+            "description": "視圖 id"
+          },
+          "regions": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "description": "[u, v]",
+                "minItems": 2,
+                "maxItems": 2
+              },
+              "description": "封閉折線 [[u,v],...]（視圖平面座標 mm）",
+              "minItems": 3
+            },
+            "description": "區域",
+            "minItems": 1
+          },
+          "regionType": {
+            "type": "string",
+            "description": "填滿區域類型"
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "description": "false＝預檢（不改模型），true＝執行"
+          }
+        },
+        "required": [
+          "viewId",
+          "regions"
+        ]
+      }
+    },
+    {
+      "name": "revit_place_detail_components",
+      "method": "POST",
+      "route": "/annotations/detail-components",
+      "summary": "在 2D 視圖放詳圖元件（可旋轉）；族群需先載入。apply=false 預檢。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_place_detail_components",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "batch 2 of the 'AI as an independent Revit user' plan; independently implemented",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "viewId": {
+            "type": "integer",
+            "description": "視圖 id"
+          },
+          "familyType": {
+            "type": "string",
+            "description": "詳圖元件「族群: 類型」"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "pointUv": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "description": "視圖平面座標 [u, v]（mm）：u＝視圖右方、v＝視圖上方；平面視圖等於模型 X、Y；圖紙上是圖紙 mm",
+                  "minItems": 2,
+                  "maxItems": 2
+                },
+                "rotationDeg": {
+                  "type": "number",
+                  "description": "旋轉角（度）"
+                }
+              },
+              "required": [
+                "pointUv"
+              ]
+            },
+            "description": "位置",
+            "minItems": 1
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "description": "false＝預檢（不改模型），true＝執行"
+          }
+        },
+        "required": [
+          "viewId",
+          "familyType",
+          "items"
+        ]
+      }
+    },
+    {
+      "name": "revit_tag_rooms",
+      "method": "POST",
+      "route": "/annotations/room-tags",
+      "summary": "在平面視圖幫房間放房間標籤（預設：視圖所在樓層、還沒標的房間）。apply=false 預檢。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_tag_rooms",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "batch 2 of the 'AI as an independent Revit user' plan; independently implemented",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "viewId": {
+            "type": "integer",
+            "description": "平面視圖 id"
+          },
+          "roomIds": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "房間 id"
+          },
+          "tagType": {
+            "type": "string",
+            "description": "房間標籤「族群: 類型」"
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "description": "false＝預檢（不改模型），true＝執行"
+          }
+        },
+        "required": [
+          "viewId"
+        ]
+      }
+    },
+    {
+      "name": "revit_add_revision_clouds",
+      "method": "POST",
+      "route": "/revisions/clouds",
+      "summary": "在圖紙或 2D 視圖畫矩形修訂雲形線，掛到既有修訂或新建一筆修訂。apply=false 預檢。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_add_revision_clouds",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "batch 2 of the 'AI as an independent Revit user' plan; independently implemented",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "viewId": {
+            "type": "integer",
+            "description": "圖紙或視圖 id"
+          },
+          "rectsUv": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "description": "[u0, v0, u1, v1]（視圖平面座標 mm）",
+              "minItems": 4,
+              "maxItems": 4
+            },
+            "description": "矩形",
+            "minItems": 1
+          },
+          "revisionId": {
+            "type": "integer",
+            "description": "既有修訂 id"
+          },
+          "newRevision": {
+            "type": "object",
+            "properties": {
+              "description": {
+                "type": "string"
+              },
+              "date": {
+                "type": "string"
+              },
+              "issuedBy": {
+                "type": "string"
+              },
+              "issuedTo": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "description"
+            ],
+            "description": "新建修訂"
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "description": "false＝預檢（不改模型），true＝執行"
+          }
+        },
+        "required": [
+          "viewId",
+          "rectsUv"
+        ]
+      }
+    },
+    {
+      "name": "revit_project_info",
+      "method": "POST",
+      "route": "/project/info",
+      "summary": "讀取或設定專案資訊（專案名稱、編號、業主、地址、狀態、發行日期等）。不給 set＝只讀。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_project_info",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "batch 3 of the 'AI as an independent Revit user' plan; independently implemented",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "set": {
+            "type": "object",
+            "additionalProperties": {
+              "type": [
+                "string",
+                "number",
+                "integer",
+                "boolean"
+              ]
+            },
+            "description": "{參數名稱: 值}"
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "description": "false＝預檢（不改模型），true＝執行"
+          }
+        },
+        "required": []
+      }
+    },
+    {
+      "name": "revit_project_units",
+      "method": "POST",
+      "route": "/project/units",
+      "summary": "讀取或設定專案單位：長度（mm／cm／m）、面積、體積與小數位數、角度小數位數。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_project_units",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "batch 3 of the 'AI as an independent Revit user' plan; independently implemented",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "length": {
+            "type": "string",
+            "enum": [
+              "mm",
+              "cm",
+              "m"
+            ],
+            "description": "長度單位"
+          },
+          "lengthDecimals": {
+            "type": "integer",
+            "description": "長度小數位數"
+          },
+          "area": {
+            "type": "string",
+            "enum": [
+              "m2",
+              "cm2",
+              "mm2"
+            ],
+            "description": "面積單位"
+          },
+          "areaDecimals": {
+            "type": "integer",
+            "description": "面積小數位數"
+          },
+          "volume": {
+            "type": "string",
+            "enum": [
+              "m3",
+              "cm3"
+            ],
+            "description": "體積單位"
+          },
+          "volumeDecimals": {
+            "type": "integer",
+            "description": "體積小數位數"
+          },
+          "angleDecimals": {
+            "type": "integer",
+            "description": "角度小數位數"
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "description": "false＝預檢（不改模型），true＝執行"
+          }
+        },
+        "required": []
+      }
+    },
+    {
+      "name": "revit_add_project_parameter",
+      "method": "POST",
+      "route": "/project/parameters",
+      "summary": "新增專案參數並綁定到品類（實例或類型；文字、數字、整數、長度、面積、是／否）。apply=false 預檢。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_add_project_parameter",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "batch 3 of the 'AI as an independent Revit user' plan; independently implemented",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "參數名稱"
+          },
+          "dataType": {
+            "type": "string",
+            "enum": [
+              "text",
+              "number",
+              "integer",
+              "length",
+              "area",
+              "yesNo"
+            ],
+            "description": "資料型別",
+            "default": "text"
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "品類（例如 Walls、Doors、Rooms）",
+            "minItems": 1
+          },
+          "binding": {
+            "type": "string",
+            "enum": [
+              "instance",
+              "type"
+            ],
+            "description": "實例或類型參數",
+            "default": "instance"
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "description": "false＝預檢（不改模型），true＝執行"
+          }
+        },
+        "required": [
+          "name",
+          "categories"
+        ]
+      }
+    },
+    {
+      "name": "revit_set_phases",
+      "method": "POST",
+      "route": "/project/phases",
+      "summary": "列出階段與階段篩選；設定元件的建立／拆除階段、視圖的階段與階段篩選。apply=false 預檢。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_set_phases",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "batch 3 of the 'AI as an independent Revit user' plan; independently implemented",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "elementIds": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "元件 id"
+          },
+          "created": {
+            "type": "string",
+            "description": "建立階段名稱"
+          },
+          "demolished": {
+            "type": "string",
+            "description": "拆除階段名稱；\"none\" 清除"
+          },
+          "viewIds": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "視圖 id"
+          },
+          "viewPhase": {
+            "type": "string",
+            "description": "視圖階段"
+          },
+          "phaseFilter": {
+            "type": "string",
+            "description": "階段篩選"
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "description": "false＝預檢（不改模型），true＝執行"
+          }
+        },
+        "required": []
+      }
+    },
+    {
+      "name": "revit_worksets",
+      "method": "POST",
+      "route": "/project/worksets",
+      "summary": "工作集：列出（擁有者、是否開啟／可編輯）、新建、把元件移到指定工作集（略過被別人借用的）。apply=false 預檢。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_worksets",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "batch 3 of the 'AI as an independent Revit user' plan; independently implemented",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "list",
+              "create",
+              "move"
+            ],
+            "description": "動作",
+            "default": "list"
+          },
+          "name": {
+            "type": "string",
+            "description": "create：工作集名稱"
+          },
+          "elementIds": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "move：元件 id"
+          },
+          "worksetName": {
+            "type": "string",
+            "description": "move：目標工作集"
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "description": "false＝預檢（不改模型），true＝執行"
+          }
+        },
+        "required": []
+      }
+    },
+    {
+      "name": "revit_export_dwg",
+      "method": "POST",
+      "route": "/export/dwg",
+      "summary": "把視圖或圖紙匯出成 DWG，可用專案裡的匯出設定。apply=false 預檢並列出可用設定。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_export_dwg",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "batch 3 of the 'AI as an independent Revit user' plan; independently implemented",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "viewIds": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "視圖 id"
+          },
+          "sheetNumbers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "圖號"
+          },
+          "folder": {
+            "type": "string",
+            "description": "匯出資料夾"
+          },
+          "setupName": {
+            "type": "string",
+            "description": "匯出設定名稱"
+          },
+          "mergedViews": {
+            "type": "boolean",
+            "description": "合併視圖",
+            "default": false
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "description": "false＝預檢（不改模型），true＝執行"
+          }
+        },
+        "required": [
+          "folder"
+        ]
+      }
+    },
+    {
+      "name": "revit_export_nwc",
+      "method": "POST",
+      "route": "/export/nwc",
+      "summary": "匯出 Navisworks NWC（整個模型或指定 3D 視圖）；需要電腦已安裝 NWC 匯出器。apply=false 預檢。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_export_nwc",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "batch 3 of the 'AI as an independent Revit user' plan; independently implemented",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "folder": {
+            "type": "string",
+            "description": "匯出資料夾"
+          },
+          "fileName": {
+            "type": "string",
+            "description": "檔名（不含副檔名）"
+          },
+          "viewId": {
+            "type": "integer",
+            "description": "3D 視圖 id"
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "description": "false＝預檢（不改模型），true＝執行"
+          }
+        },
+        "required": [
+          "folder"
+        ]
+      }
+    },
+    {
+      "name": "revit_purge_all",
+      "method": "POST",
+      "route": "/purge/all",
+      "summary": "全面清除未使用項目（族群、類型、材質、樣式…，等同「清除未使用的項目」），可多輪；Revit 2024 以上。dryRun 預設 true。",
+      "readOnly": false,
+      "destructive": true,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_purge_all",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "batch 3 of the 'AI as an independent Revit user' plan; independently implemented",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "dryRun": {
+            "type": "boolean",
+            "description": "只回報不刪除",
+            "default": true
+          },
+          "passes": {
+            "type": "integer",
+            "description": "清除幾輪（1–5）",
+            "default": 3
           }
         },
         "required": []
