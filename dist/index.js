@@ -55,8 +55,9 @@ const INSTRUCTIONS = [
     "要確認結果長什麼樣：revit_screenshot_view，或 revit_labeled_snapshot（圖上標號對照元件 id）。",
     "多個 Revit 同時開著時，會改模型的工具要加 document（作用中檔名關鍵字）或先用 revit_use_instance 指定目標；沒指定會擋下不執行。",
     "刪除、清除、關檔、同步中央這類動作執行前先跟使用者確認。",
+    "新建族（build_family、輪廓族、量體）若有 %LOCALAPPDATA%\\revit-mcp\\naming.json，會自動補上設定的前綴；最終名稱以回傳結果為準。",
 ].join("\n");
-const server = new McpServer({ name: "revit-mcp-server", version: "1.10.1" }, { instructions: INSTRUCTIONS });
+const server = new McpServer({ name: "revit-mcp-server", version: "1.10.2" }, { instructions: INSTRUCTIONS });
 // 必須在註冊工具前：會改模型的工具一律加 document 參數與多 Revit 防呆
 installTargetGuard(server);
 // 在 targetGuard 外層：先整理描述（Args 搬進參數說明、加相近工具），再交給 targetGuard
