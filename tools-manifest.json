@@ -3,8 +3,8 @@
   "title": "Revit MCP tool manifest — single source of truth",
   "authority": "RevitHttpServer.Route() in RevitHttpServer.cs is the authoritative capability list. Every arm of that routing table has exactly one entry in tools[]. If you add a route, add an entry here in the same commit.",
   "naming": "Tool names follow the TypeScript MCP server (revit-mcp/src/tools/*.ts), because those are the names the user already calls from Claude Desktop. Where a route had no TS tool, a new name was coined in the same revit_<verb>_<noun> style.",
-  "routeArmCount": 153,
-  "toolCount": 153,
+  "routeArmCount": 165,
+  "toolCount": 165,
   "consumers": {
     "panel": "RevitMcpAddin Ai/RevitTools.cs — the Claude chat panel inside the Revit window. Loads this file as an embedded resource and generates its Anthropic tool definitions from it. Calls RevitHttpServer.Route() directly (in-process, via RevitApiExecutor/ExternalEvent) — it never goes over HTTP, so no token is involved.",
     "mcp": "revit-mcp/src/index.ts — the Node MCP server for Claude Desktop. Goes over authenticated HTTP. NOT yet generated from this manifest; see tsCoverage on each entry."
@@ -8740,6 +8740,988 @@
           }
         },
         "required": []
+      }
+    },
+    {
+      "name": "revit_create_stairs",
+      "method": "POST",
+      "route": "/stairs",
+      "summary": "依兩個樓層建立組合樓梯：直跑、L 型或 U 型（含平台），欄杆可保留、換類型或刪除。apply=false 預檢並算出級數、級高、級深。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_create_stairs",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "v1.10 batch A; independently implemented",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "baseLevel": {
+            "type": "string",
+            "description": "底部樓層"
+          },
+          "topLevel": {
+            "type": "string",
+            "description": "頂部樓層"
+          },
+          "startMm": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "description": "[x, y]（mm）",
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "directionDeg": {
+            "type": "number",
+            "description": "第一跑上樓方向（度，0＝+X）",
+            "default": 0
+          },
+          "shape": {
+            "type": "string",
+            "enum": [
+              "straight",
+              "L",
+              "U"
+            ],
+            "description": "樓梯形狀",
+            "default": "straight"
+          },
+          "turn": {
+            "type": "string",
+            "enum": [
+              "left",
+              "right"
+            ],
+            "description": "L／U 的轉向",
+            "default": "left"
+          },
+          "widthMm": {
+            "type": "number",
+            "description": "梯段寬 mm",
+            "default": 1200
+          },
+          "firstRunRisers": {
+            "type": "integer",
+            "description": "第一跑級數（L／U）"
+          },
+          "treadDepthMm": {
+            "type": "number",
+            "description": "級深 mm"
+          },
+          "landingDepthMm": {
+            "type": "number",
+            "description": "U 型平台深度 mm（省略＝梯段寬）"
+          },
+          "gapMm": {
+            "type": "number",
+            "description": "U 型兩跑間距 mm",
+            "default": 0
+          },
+          "stairsType": {
+            "type": "string",
+            "description": "樓梯類型（族群: 類型 或類型名）"
+          },
+          "railings": {
+            "type": "boolean",
+            "description": "false＝刪掉自動欄杆；true＝沒有時補上"
+          },
+          "railingType": {
+            "type": "string",
+            "description": "欄杆類型"
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "description": "false＝預檢（不改模型），true＝執行"
+          }
+        },
+        "required": [
+          "baseLevel",
+          "topLevel",
+          "startMm"
+        ]
+      }
+    },
+    {
+      "name": "revit_create_railings",
+      "method": "POST",
+      "route": "/railings",
+      "summary": "建立欄杆：沿折線路徑（指定樓層），或掛在既有樓梯上。apply=false 預檢並列出欄杆類型。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_create_railings",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "v1.10 batch A; independently implemented",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "stairsIds": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "樓梯 id"
+          },
+          "pointsMm": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "description": "[x, y]（mm）",
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "description": "路徑折線點（mm）"
+          },
+          "level": {
+            "type": "string",
+            "description": "路徑欄杆所在樓層"
+          },
+          "railingType": {
+            "type": "string",
+            "description": "欄杆類型"
+          },
+          "position": {
+            "type": "string",
+            "enum": [
+              "treads",
+              "stringer"
+            ],
+            "description": "掛在樓梯時的位置",
+            "default": "treads"
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "description": "false＝預檢（不改模型），true＝執行"
+          }
+        },
+        "required": []
+      }
+    },
+    {
+      "name": "revit_create_profile_family",
+      "method": "POST",
+      "route": "/families/profile",
+      "summary": "依封閉點位建立輪廓族（.rfa，公制輪廓樣板）並載入專案，供牆飾條、樓板邊緣、欄杆等使用。apply=false 預檢。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_create_profile_family",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "v1.10 batch A; independently implemented",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "輪廓族名稱"
+          },
+          "pointsMm": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "description": "[x, y]（mm）",
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "description": "封閉輪廓點（mm）",
+            "minItems": 3
+          },
+          "template": {
+            "type": "string",
+            "description": "族樣板名稱或路徑"
+          },
+          "folder": {
+            "type": "string",
+            "description": "存檔資料夾"
+          },
+          "load": {
+            "type": "boolean",
+            "description": "載入目前專案",
+            "default": true
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "description": "false＝預檢（不改模型），true＝執行"
+          }
+        },
+        "required": [
+          "name",
+          "pointsMm"
+        ]
+      }
+    },
+    {
+      "name": "revit_create_sweeps",
+      "method": "POST",
+      "route": "/sweeps",
+      "summary": "建立掃掠：牆飾條／分割縫（可指定輪廓與高度）、樓板邊緣（沿樓板頂面外圍）、封簷板與排水溝（沿屋頂簷口）。apply=false 預檢。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_create_sweeps",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "v1.10 batch A; independently implemented",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "wallSweep",
+              "wallReveal",
+              "slabEdge",
+              "fascia",
+              "gutter"
+            ],
+            "description": "掃掠種類"
+          },
+          "wallIds": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "牆 id（wallSweep／wallReveal）"
+          },
+          "hostIds": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "樓板或屋頂 id（slabEdge／fascia／gutter）"
+          },
+          "typeName": {
+            "type": "string",
+            "description": "類型"
+          },
+          "profile": {
+            "type": "string",
+            "description": "輪廓（輪廓族: 類型）"
+          },
+          "heightMm": {
+            "type": "number",
+            "description": "距離 mm",
+            "default": 0
+          },
+          "measuredFrom": {
+            "type": "string",
+            "enum": [
+              "base",
+              "top"
+            ],
+            "description": "距離量自牆底或牆頂",
+            "default": "base"
+          },
+          "side": {
+            "type": "string",
+            "enum": [
+              "exterior",
+              "interior"
+            ],
+            "description": "牆的哪一側",
+            "default": "exterior"
+          },
+          "offsetMm": {
+            "type": "number",
+            "description": "離牆面 mm",
+            "default": 0
+          },
+          "vertical": {
+            "type": "boolean",
+            "description": "垂直飾條",
+            "default": false
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "description": "false＝預檢（不改模型），true＝執行"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      }
+    },
+    {
+      "name": "revit_area_plans",
+      "method": "POST",
+      "route": "/areas",
+      "summary": "面積平面：列出面積配置與面積、建立面積平面、畫面積邊界（迴圈或沿房間邊界）、放置面積。apply=false 預檢。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_area_plans",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "v1.10 batch B/C; independently implemented",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "list",
+              "createPlan",
+              "boundaries",
+              "areas"
+            ],
+            "description": "動作",
+            "default": "list"
+          },
+          "scheme": {
+            "type": "string",
+            "description": "面積配置名稱"
+          },
+          "levels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "樓層名稱（createPlan）"
+          },
+          "viewId": {
+            "type": "integer",
+            "description": "面積平面 id"
+          },
+          "loopsMm": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "description": "[x, y]（mm）",
+                "minItems": 2,
+                "maxItems": 2
+              },
+              "description": "迴圈點"
+            },
+            "description": "封閉迴圈（boundaries）"
+          },
+          "roomIds": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "沿這些房間的邊界畫（boundaries）"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "pointMm": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "description": "[x, y]（mm）",
+                  "minItems": 2,
+                  "maxItems": 2
+                },
+                "name": {
+                  "type": "string",
+                  "description": "面積名稱"
+                },
+                "number": {
+                  "type": "string",
+                  "description": "面積編號"
+                }
+              },
+              "required": [
+                "pointMm"
+              ]
+            },
+            "description": "要放的面積（areas）"
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "description": "false＝預檢（不改模型），true＝執行"
+          }
+        },
+        "required": []
+      }
+    },
+    {
+      "name": "revit_curtain_wall",
+      "method": "POST",
+      "route": "/curtain",
+      "summary": "帷幕牆：查格線／嵌板／豎框、加垂直或水平格線、在格線上加豎框、換嵌板類型。apply=false 預檢。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_curtain_wall",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "v1.10 batch B/C; independently implemented",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "info",
+              "grid",
+              "mullions",
+              "panels"
+            ],
+            "description": "動作",
+            "default": "info"
+          },
+          "wallId": {
+            "type": "integer",
+            "description": "帷幕牆 id"
+          },
+          "verticalMm": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "description": "垂直格線：離牆起點距離 mm"
+          },
+          "horizontalMm": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "description": "水平格線：離牆底高度 mm"
+          },
+          "mullionType": {
+            "type": "string",
+            "description": "豎框類型"
+          },
+          "gridLineIds": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "格線 id"
+          },
+          "panelType": {
+            "type": "string",
+            "description": "嵌板類型"
+          },
+          "panelIds": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "嵌板 id"
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "description": "false＝預檢（不改模型），true＝執行"
+          }
+        },
+        "required": [
+          "wallId"
+        ]
+      }
+    },
+    {
+      "name": "revit_attach_walls",
+      "method": "POST",
+      "route": "/walls/attach",
+      "summary": "牆頂或牆底附著到屋頂、樓板、天花（或取消附著）；Revit 2025 以上。apply=false 預檢。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_attach_walls",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "v1.10 batch B/C; independently implemented",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "wallIds": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "牆 id",
+            "minItems": 1
+          },
+          "targetId": {
+            "type": "integer",
+            "description": "附著目標 id"
+          },
+          "location": {
+            "type": "string",
+            "enum": [
+              "top",
+              "base"
+            ],
+            "description": "附著牆頂或牆底",
+            "default": "top"
+          },
+          "detach": {
+            "type": "boolean",
+            "description": "取消附著",
+            "default": false
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "description": "false＝預檢（不改模型），true＝執行"
+          }
+        },
+        "required": [
+          "wallIds",
+          "targetId"
+        ]
+      }
+    },
+    {
+      "name": "revit_set_type_layers",
+      "method": "POST",
+      "route": "/types/layers",
+      "summary": "讀取或設定牆／樓板／屋頂／天花類型的構造層（功能、材料、厚度、核心層）。apply=false 預檢。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_set_type_layers",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "v1.10 batch B/C; independently implemented",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "typeName": {
+            "type": "string",
+            "description": "類型"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "walls",
+              "floors",
+              "roofs",
+              "ceilings"
+            ],
+            "description": "品類"
+          },
+          "layers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "function": {
+                  "type": "string",
+                  "enum": [
+                    "structure",
+                    "substrate",
+                    "insulation",
+                    "finish1",
+                    "finish2",
+                    "membrane"
+                  ],
+                  "description": "層功能",
+                  "default": "structure"
+                },
+                "material": {
+                  "type": "string",
+                  "description": "材料名稱"
+                },
+                "thicknessMm": {
+                  "type": "number",
+                  "description": "厚度 mm"
+                },
+                "core": {
+                  "type": "boolean",
+                  "description": "核心層"
+                }
+              },
+              "required": [
+                "thicknessMm"
+              ]
+            },
+            "description": "構造層（由外到內）"
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "description": "false＝預檢（不改模型），true＝執行"
+          }
+        },
+        "required": [
+          "typeName"
+        ]
+      }
+    },
+    {
+      "name": "revit_materials",
+      "method": "POST",
+      "route": "/materials",
+      "summary": "材料：列出、建立（可複製既有材料、設顏色與透明度）、指定到元件或類型的材料參數。apply=false 預檢。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_materials",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "v1.10 batch B/C; independently implemented",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "list",
+              "create",
+              "assign"
+            ],
+            "description": "動作",
+            "default": "list"
+          },
+          "filter": {
+            "type": "string",
+            "description": "名稱關鍵字"
+          },
+          "name": {
+            "type": "string",
+            "description": "新材料名稱"
+          },
+          "basedOn": {
+            "type": "string",
+            "description": "複製自"
+          },
+          "colorRgb": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "[r,g,b]",
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "transparency": {
+            "type": "integer",
+            "description": "透明度 0–100"
+          },
+          "materialClass": {
+            "type": "string",
+            "description": "材料類別"
+          },
+          "material": {
+            "type": "string",
+            "description": "要指定的材料"
+          },
+          "elementIds": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "元件 id"
+          },
+          "typeNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "類型（族群: 類型）"
+          },
+          "parameter": {
+            "type": "string",
+            "description": "材料參數名稱"
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "description": "false＝預檢（不改模型），true＝執行"
+          }
+        },
+        "required": []
+      }
+    },
+    {
+      "name": "revit_groups",
+      "method": "POST",
+      "route": "/groups",
+      "summary": "群組：列出群組類型與數量、把元件建成群組（可命名）、在指定位置放置群組。apply=false 預檢。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_groups",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "v1.10 batch B/C; independently implemented",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "list",
+              "create",
+              "place"
+            ],
+            "description": "動作",
+            "default": "list"
+          },
+          "elementIds": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "元件 id（create）"
+          },
+          "name": {
+            "type": "string",
+            "description": "群組類型名稱（create）"
+          },
+          "groupType": {
+            "type": "string",
+            "description": "群組類型（place）"
+          },
+          "pointsMm": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "description": "[x,y] 或 [x,y,z]"
+            },
+            "description": "放置點 mm（place）"
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "description": "false＝預檢（不改模型），true＝執行"
+          }
+        },
+        "required": []
+      }
+    },
+    {
+      "name": "revit_schedule_settings",
+      "method": "POST",
+      "route": "/schedules/settings",
+      "summary": "明細表排序／群組、篩選、逐項列出、總計、隱藏欄位；不給設定＝讀目前設定。apply=false 預檢。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_schedule_settings",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "v1.10 batch B/C; independently implemented",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "scheduleId": {
+            "type": "integer",
+            "description": "明細表 id"
+          },
+          "sort": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "field": {
+                  "type": "string",
+                  "description": "欄位"
+                },
+                "descending": {
+                  "type": "boolean",
+                  "description": "遞減"
+                },
+                "header": {
+                  "type": "boolean",
+                  "description": "群組頁首"
+                },
+                "footer": {
+                  "type": "boolean",
+                  "description": "群組頁尾"
+                },
+                "blankLine": {
+                  "type": "boolean",
+                  "description": "空白行"
+                }
+              },
+              "required": [
+                "field"
+              ]
+            },
+            "description": "排序／群組"
+          },
+          "filters": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "field": {
+                  "type": "string",
+                  "description": "欄位"
+                },
+                "op": {
+                  "type": "string",
+                  "description": "運算子"
+                },
+                "value": {
+                  "type": [
+                    "string",
+                    "number"
+                  ],
+                  "description": "值"
+                }
+              },
+              "required": [
+                "field",
+                "op"
+              ]
+            },
+            "description": "篩選"
+          },
+          "itemize": {
+            "type": "boolean",
+            "description": "逐項列出每個實例"
+          },
+          "grandTotal": {
+            "type": "boolean",
+            "description": "顯示總計"
+          },
+          "hide": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "要隱藏的欄位"
+          },
+          "show": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "要顯示的欄位"
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "description": "false＝預檢（不改模型），true＝執行"
+          }
+        },
+        "required": [
+          "scheduleId"
+        ]
+      }
+    },
+    {
+      "name": "revit_family_type_params",
+      "method": "POST",
+      "route": "/families/type-params",
+      "summary": "可載入族的類型參數：列出各類型參數值、修改類型參數值、設定公式（開族檔改公式後重新載入）。apply=false 預檢。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_family_type_params",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "v1.10 batch B/C; independently implemented",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "family": {
+            "type": "string",
+            "description": "族名稱"
+          },
+          "type": {
+            "type": "string",
+            "description": "類型名稱"
+          },
+          "set": {
+            "type": "object",
+            "additionalProperties": {
+              "type": [
+                "string",
+                "number",
+                "integer",
+                "boolean"
+              ]
+            },
+            "description": "{參數: 值}"
+          },
+          "formulas": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "{參數: 公式}"
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "description": "false＝預檢（不改模型），true＝執行"
+          }
+        },
+        "required": [
+          "family"
+        ]
       }
     }
   ]
