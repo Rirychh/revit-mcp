@@ -84,11 +84,27 @@ Opening never closes or saves any other open document. Large models can take a f
   server.registerTool("revit_list_design_options", {
     title: "List Design Options",
     description: `List design option sets and their options in a document: ids, names, which is primary, which is the ACTIVE option, and how many model elements each option (and the main model) holds.
-Revit's API cannot create option sets/options, switch the active option, or move elements between options; those are UI-only. Elements created through revit_* tools land in the currently active option.`,
+Revit's API cannot create option sets/options, or switch the active option; those are UI-only. To move elements into the active option use revit_move_to_design_option. Elements created through revit_* tools land in the currently active option.`,
     inputSchema: z.object({ document: docArg }).strict(),
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   }, async ({ document }) => {
     try { return txt(await revitRequest("get", "/design-options", { document })); } catch (e) { return err(e); }
+  });
+
+  server.registerTool("revit_move_to_design_option", {
+    title: "Move Elements Into Active Design Option",
+    description: `Move model elements into the design option that is currently ACTIVE (the user switches it in Revit's status-bar Design Options dropdown; the API cannot).
+Works like the UI "Add to Set": copies each element in place (copies land in the active option), then deletes the originals, in one transaction that rolls back on any error.
+Element ids change; tags/dimensions hosted on the originals are deleted with them. Grids, levels, reference planes, view-specific elements (detail lines, annotations), pinned and grouped elements are skipped with a reason.
+apply=false (default) reports target option, count to move, skips and how many tags/dimensions would be lost. Check the active option with revit_list_design_options first.`,
+    inputSchema: z.object({
+      document: docArg,
+      elementIds: z.array(z.number().int()).min(1).max(5000),
+      apply: z.boolean().default(false).describe("false=預檢(不改模型),true=執行"),
+    }).strict(),
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+  }, async (a) => {
+    try { return txt(await revitRequest("post", "/design-options/move", undefined, a, LONG)); } catch (e) { return err(e); }
   });
 
   server.registerTool("revit_select_elements", {

@@ -3,8 +3,8 @@
   "title": "Revit MCP tool manifest — single source of truth",
   "authority": "RevitHttpServer.Route() in RevitHttpServer.cs is the authoritative capability list. Every arm of that routing table has exactly one entry in tools[]. If you add a route, add an entry here in the same commit.",
   "naming": "Tool names follow the TypeScript MCP server (revit-mcp/src/tools/*.ts), because those are the names the user already calls from Claude Desktop. Where a route had no TS tool, a new name was coined in the same revit_<verb>_<noun> style.",
-  "routeArmCount": 165,
-  "toolCount": 165,
+  "routeArmCount": 166,
+  "toolCount": 166,
   "consumers": {
     "panel": "RevitMcpAddin Ai/RevitTools.cs — the Claude chat panel inside the Revit window. Loads this file as an embedded resource and generates its Anthropic tool definitions from it. Calls RevitHttpServer.Route() directly (in-process, via RevitApiExecutor/ExternalEvent) — it never goes over HTTP, so no token is involved.",
     "mcp": "revit-mcp/src/index.ts — the Node MCP server for Claude Desktop. Goes over authenticated HTTP. NOT yet generated from this manifest; see tsCoverage on each entry."
@@ -4051,6 +4051,48 @@
             "description": "文件名或路徑關鍵字；省略＝作用中文件"
           }
         }
+      }
+    },
+    {
+      "name": "revit_move_to_design_option",
+      "method": "POST",
+      "route": "/design-options/move",
+      "summary": "把模型元件移進目前作用中的設計選項：原地複製（複本落在作用中選項）後刪除原件，單一交易，任何錯誤整批回滾。",
+      "readOnly": false,
+      "destructive": true,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_move_to_design_option",
+      "tsCoverage": "covered",
+      "notes": "作用中選項只能在 Revit 狀態列切換，API 無法切換；元件 id 會改變，附在原件上的標籤與尺寸會一起刪除；基準元素、視圖專屬元素、釘選與群組內元件會跳過並說明原因。",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "document": {
+            "type": "string",
+            "description": "文件名或路徑關鍵字；省略＝作用中文件"
+          },
+          "elementIds": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "minItems": 1,
+            "maxItems": 5000,
+            "description": "要移進作用中設計選項的元件 ElementId"
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "description": "false=預檢(不改模型),true=執行"
+          }
+        },
+        "required": [
+          "elementIds"
+        ]
       }
     },
     {
