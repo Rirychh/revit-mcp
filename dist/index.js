@@ -57,7 +57,7 @@ const INSTRUCTIONS = [
     "刪除、清除、關檔、同步中央這類動作執行前先跟使用者確認。",
     "新建族（build_family、輪廓族、量體）若有 %LOCALAPPDATA%\\revit-mcp\\naming.json，會自動補上設定的前綴；最終名稱以回傳結果為準。",
 ].join("\n");
-const server = new McpServer({ name: "revit-mcp-server", version: "1.10.3" }, { instructions: INSTRUCTIONS });
+const server = new McpServer({ name: "revit-mcp-server", version: "1.10.4" }, { instructions: INSTRUCTIONS });
 // 必須在註冊工具前：會改模型的工具一律加 document 參數與多 Revit 防呆
 installTargetGuard(server);
 // 在 targetGuard 外層：先整理描述（Args 搬進參數說明、加相近工具），再交給 targetGuard

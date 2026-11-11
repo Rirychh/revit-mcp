@@ -61,7 +61,7 @@ const INSTRUCTIONS = [
 ].join("\n");
 
 const server = new McpServer(
-  { name: "revit-mcp-server", version: "1.10.3" },
+  { name: "revit-mcp-server", version: "1.10.4" },
   { instructions: INSTRUCTIONS },
 );
 

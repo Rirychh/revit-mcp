@@ -23,6 +23,20 @@ export function registerEditTools(server) {
     catch (e) {
         return err(e);
     } });
+    server.registerTool("revit_pin_elements", {
+        title: "Pin / unpin elements",
+        description: "釘選或解除釘選元件（模型元件、CAD 連結／匯入、Revit 連結、網格、樓層等）：pinned=false 解除釘選（預設），pinned=true 釘選。\n已經是目標狀態的元件會跳過並說明。apply=false（預設）只回傳會變更的元件；確認後 apply=true，單一交易，任何錯誤整批回滾。",
+        inputSchema: z.object({
+            "elementIds": z.array(z.number().int()).min(1).max(5000).describe("元件 id"),
+            "pinned": z.boolean().describe("true＝釘選，false＝解除釘選").default(false),
+            "apply": z.boolean().describe("false＝預檢（不改模型），true＝執行").default(false),
+        }).strict(), annotations: W,
+    }, async (a) => { try {
+        return ok(await revitRequest("post", "/elements/pin", undefined, a, LONG));
+    }
+    catch (e) {
+        return err(e);
+    } });
     server.registerTool("revit_array_elements", {
         title: "Array elements",
         description: "照向量複製元件：每一份依序位移 deltaMm×i（i＝1..count），count=1 就是單純複製一份，count>1 是線性陣列。\n複製出來的是獨立元件（不是 Revit 的陣列群組）。一次最多產生 5000 個。apply=false（預設）只預檢；確認後 apply=true，單一交易，任何錯誤整批回滾。",

@@ -107,6 +107,37 @@ apply=false (default) reports target option, count to move, skips and how many t
     try { return txt(await revitRequest("post", "/design-options/move", undefined, a, LONG)); } catch (e) { return err(e); }
   });
 
+  server.registerTool("revit_add_to_design_option", {
+    title: "Add Elements To Design Option (native Add to Set)",
+    description: `Put model elements into a design option with Revit's own "Manage > Design Options > Add to Set" command — no need to switch the active option first.
+Selects the elements, posts the command, then (when optionName is given) ticks only that option in the dialog via UI Automation and presses OK. If the dialog can't be handled unambiguously it is left open for the user.
+Grids/levels/reference planes, view-specific and grouped elements are skipped with a reason. apply=false (default) only reports what would be added.
+Afterwards check with revit_list_design_options. Prefer this over revit_move_to_design_option.`,
+    inputSchema: z.object({
+      document: docArg,
+      elementIds: z.array(z.number().int()).min(1).max(5000),
+      optionName: z.string().optional().describe("目標選項名稱（例：結構）；省略=對話框留給使用者勾選"),
+      apply: z.boolean().default(false).describe("false=預檢(不改模型),true=執行"),
+    }).strict(),
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  }, async ({ optionName, ...a }) => {
+    try {
+      const r: any = await revitRequest("post", "/design-options/add-to-set", undefined, a, LONG);
+      if (!a.apply || !optionName) return txt(r);
+      const pid = r?.data?.pid ?? r?.pid;
+      if (!pid) return txt({ revit: r, dialog: "拿不到 Revit pid，對話框請手動處理" });
+      const { execFile } = await import("node:child_process");
+      const { fileURLToPath } = await import("node:url");
+      const path = await import("node:path");
+      const script = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../scripts/add-to-set-dialog.ps1");
+      const dialog = await new Promise<string>((res) =>
+        execFile("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, "-RevitPid", String(pid), "-Option", optionName],
+          { timeout: 40_000, windowsHide: true }, (e, so, se) => res((so || "").trim() || (e ? `error: ${e.message} ${se}` : ""))));
+      let parsed: unknown = dialog; try { parsed = JSON.parse(dialog); } catch { }
+      return txt({ revit: r, dialog: parsed });
+    } catch (e) { return err(e); }
+  });
+
   server.registerTool("revit_select_elements", {
     title: "Select Elements",
     description: `Select elements by id in the Revit window of the ACTIVE document (replaces the current selection), optionally zooming to them.

@@ -3,8 +3,8 @@
   "title": "Revit MCP tool manifest — single source of truth",
   "authority": "RevitHttpServer.Route() in RevitHttpServer.cs is the authoritative capability list. Every arm of that routing table has exactly one entry in tools[]. If you add a route, add an entry here in the same commit.",
   "naming": "Tool names follow the TypeScript MCP server (revit-mcp/src/tools/*.ts), because those are the names the user already calls from Claude Desktop. Where a route had no TS tool, a new name was coined in the same revit_<verb>_<noun> style.",
-  "routeArmCount": 166,
-  "toolCount": 166,
+  "routeArmCount": 170,
+  "toolCount": 170,
   "consumers": {
     "panel": "RevitMcpAddin Ai/RevitTools.cs — the Claude chat panel inside the Revit window. Loads this file as an embedded resource and generates its Anthropic tool definitions from it. Calls RevitHttpServer.Route() directly (in-process, via RevitApiExecutor/ExternalEvent) — it never goes over HTTP, so no token is involved.",
     "mcp": "revit-mcp/src/index.ts — the Node MCP server for Claude Desktop. Goes over authenticated HTTP. NOT yet generated from this manifest; see tsCoverage on each entry."
@@ -1525,6 +1525,82 @@
         },
         "required": [
           "floors"
+        ]
+      }
+    },
+    {
+      "name": "revit_create_floor_from_walls",
+      "method": "POST",
+      "route": "/floors/from-walls",
+      "summary": "用一組牆圍出的區域建樓板：牆可交叉、T 接或有短缺口，弧牆保留弧線；可取外輪廓或最大單一區，邊界用定位線或牆內外側。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_create_floor_from_walls",
+      "tsCoverage": "covered",
+      "notes": "不閉合時預檢會列出懸空端點。",
+      "source": "added v1.10.4",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "elementIds": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "useSelection": {
+            "type": "boolean",
+            "default": false
+          },
+          "levelName": {
+            "type": "string",
+            "minLength": 1
+          },
+          "heightOffsetMm": {
+            "type": "number",
+            "default": 0,
+            "description": "樓板頂面相對樓層的偏移"
+          },
+          "floorTypeName": {
+            "type": "string"
+          },
+          "face": {
+            "type": "string",
+            "enum": [
+              "location",
+              "inner",
+              "outer"
+            ],
+            "default": "location"
+          },
+          "boundary": {
+            "type": "string",
+            "enum": [
+              "outer",
+              "largest"
+            ],
+            "default": "outer"
+          },
+          "gapToleranceMm": {
+            "type": "number",
+            "default": 1500
+          },
+          "structural": {
+            "type": "boolean",
+            "default": false
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "required": [
+          "levelName"
         ]
       }
     },
@@ -4096,6 +4172,52 @@
       }
     },
     {
+      "name": "revit_add_to_design_option",
+      "method": "POST",
+      "route": "/design-options/add-to-set",
+      "summary": "用 Revit 原生「新增至集合」把元件放進設計選項，不必先切換作用中選項；給 optionName 時自動在對話框只勾該選項並按確定。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_add_to_design_option",
+      "tsCoverage": "covered",
+      "notes": "對話框以 UI Automation 操作；無法唯一判斷時留給使用者。基準元素、視圖專屬與群組內元件會跳過並說明原因。",
+      "source": "added v1.10.4",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "document": {
+            "type": "string",
+            "description": "Target document: title or part of its path. Omit = active document"
+          },
+          "elementIds": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "minItems": 1,
+            "maxItems": 5000
+          },
+          "optionName": {
+            "type": "string",
+            "description": "目標選項名稱（例：結構）；省略=對話框留給使用者勾選"
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "description": "false=預檢(不改模型),true=執行"
+          }
+        },
+        "required": [
+          "elementIds"
+        ]
+      }
+    },
+    {
       "name": "revit_select_elements",
       "method": "POST",
       "route": "/selection",
@@ -5423,6 +5545,69 @@
         },
         "required": [
           "grids"
+        ]
+      }
+    },
+    {
+      "name": "revit_align_grids_to_cad",
+      "method": "POST",
+      "route": "/grids/align-to-cad",
+      "summary": "依平面視圖中的 DWG 直線調整直線網格（旋轉＋平移，長度與名稱不變）；兩條相近 CAD 線時標為 ambiguous 不動，弧形網格略過。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_align_grids_to_cad",
+      "tsCoverage": "covered",
+      "notes": "釘選的網格會暫時解除再釘回；layers 填網格圖層關鍵字可避免抓到牆線。",
+      "source": "added v1.10.4",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "viewId": {
+            "type": "integer",
+            "description": "放有 DWG 的平面視圖"
+          },
+          "cadName": {
+            "type": "string",
+            "description": "DWG 名稱關鍵字"
+          },
+          "layers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "網格圖層名稱關鍵字，例 [\"GRID\",\"AXIS\"]"
+          },
+          "gridNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "只處理這些網格；省略=全部"
+          },
+          "maxAngleDeg": {
+            "type": "number",
+            "default": 5
+          },
+          "maxOffsetMm": {
+            "type": "number",
+            "default": 5000
+          },
+          "minLengthMm": {
+            "type": "number",
+            "default": 3000
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "required": [
+          "viewId"
         ]
       }
     },
@@ -6952,6 +7137,50 @@
         "required": [
           "elementIds",
           "deltaMm"
+        ]
+      }
+    },
+    {
+      "name": "revit_pin_elements",
+      "method": "POST",
+      "route": "/elements/pin",
+      "summary": "釘選或解除釘選元件（模型元件、CAD／Revit 連結、網格、樓層等）；已是目標狀態的跳過。apply=false 預檢，單一交易，任何錯誤整批回滾。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_pin_elements",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "added v1.10.4 so pinned links/elements can be moved or deleted via MCP",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "elementIds": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "元件 id",
+            "minItems": 1,
+            "maxItems": 5000
+          },
+          "pinned": {
+            "type": "boolean",
+            "default": false,
+            "description": "true＝釘選，false＝解除釘選"
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "description": "false＝預檢（不改模型），true＝執行"
+          }
+        },
+        "required": [
+          "elementIds"
         ]
       }
     },
@@ -8603,7 +8832,7 @@
       "name": "revit_worksets",
       "method": "POST",
       "route": "/project/worksets",
-      "summary": "工作集：列出（擁有者、是否開啟／可編輯）、新建、把元件移到指定工作集（略過被別人借用的）。apply=false 預檢。",
+      "summary": "工作集：列出（擁有者、是否開啟／可編輯）、新建、把元件移到指定工作集（略過被別人借用的）。apply=false 預檢。；delete 刪除工作集（元件可 moveTo 或 deleteElements）",
       "readOnly": false,
       "destructive": false,
       "exposedTo": [
@@ -8623,14 +8852,15 @@
             "enum": [
               "list",
               "create",
-              "move"
+              "move",
+              "delete"
             ],
             "description": "動作",
             "default": "list"
           },
           "name": {
             "type": "string",
-            "description": "create：工作集名稱"
+            "description": "create：新工作集名稱；delete：要刪除的工作集"
           },
           "elementIds": {
             "type": "array",
@@ -8643,10 +8873,18 @@
             "type": "string",
             "description": "move：目標工作集"
           },
+          "moveTo": {
+            "type": "string",
+            "description": "delete：被刪工作集裡的元件移到這個工作集"
+          },
+          "deleteElements": {
+            "type": "boolean",
+            "description": "delete：沒給 moveTo 時，true＝連同元件一起刪除"
+          },
           "apply": {
             "type": "boolean",
-            "default": false,
-            "description": "false＝預檢（不改模型），true＝執行"
+            "description": "false＝預檢（不改模型），true＝執行",
+            "default": false
           }
         },
         "required": []

@@ -74,12 +74,14 @@ export function registerProjectTools(server: McpServer): void {
 
   server.registerTool("revit_worksets", {
     title: "Worksets",
-    description: "工作集（工作共用模型）：action list 列出使用者工作集與目前作用中工作集；create 新建（name）；move 把 elementIds 移到 worksetName（被其他人借用的會略過）。完成後記得與中央同步（revit_sync_with_central）。apply=false（預設）只預檢。",
+    description: "工作集（工作共用模型）：action list 列出使用者工作集與目前作用中工作集；create 新建（name）；move 把 elementIds 移到 worksetName（被其他人借用的會略過）；delete 刪除工作集（name），裡面有元件時要給 moveTo（移到哪個工作集）或 deleteElements:true（連元件一起刪），預設工作集、作用中工作集、被他人借用的不能刪（需 Revit 2023+）。完成後記得與中央同步（revit_sync_with_central）。apply=false（預設）只預檢。",
     inputSchema: z.object({
-      "action": z.enum(["list", "create", "move"]).describe("動作").default("list"),
-      "name": z.string().describe("create：工作集名稱").optional(),
+      "action": z.enum(["list", "create", "move", "delete"]).describe("動作").default("list"),
+      "name": z.string().describe("create：新工作集名稱；delete：要刪除的工作集").optional(),
       "elementIds": z.array(z.number().int()).describe("move：元件 id").optional(),
       "worksetName": z.string().describe("move：目標工作集").optional(),
+      "moveTo": z.string().describe("delete：被刪工作集裡的元件移到這個工作集").optional(),
+      "deleteElements": z.boolean().describe("delete：沒給 moveTo 時，true＝連同元件一起刪除").optional(),
       "apply": z.boolean().describe("false＝預檢（不改模型），true＝執行").default(false),
     }).strict(), annotations: W,
   }, async (a) => { try { return ok(await revitRequest<Any>("post", "/project/worksets", undefined, a, LONG)); } catch (e) { return err(e); } });
