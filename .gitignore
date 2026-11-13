@@ -2,3 +2,5 @@ node_modules/
 *.bak
 *.bak_*
 .env
+*.bak-*
+dist.bak-*/
