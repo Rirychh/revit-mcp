@@ -138,6 +138,31 @@ export function registerLayoutTools(server: McpServer): void {
     }).strict(), annotations: W,
   }, async (a) => { try { return ok(await revitRequest<Any>("post", "/cad/generate", undefined, a, LONG)); } catch (e) { return err(e); } });
 
+  server.registerTool("revit_cad_seat_rows", {
+    title: "Cad seat rows",
+    description: "依 DWG 快取的座椅矩形，產生簡化的「整排座椅」（每段一個家具品類 DirectShape），並回傳法規檢討用統計（座寬、排距、每段席數、超過 8/16/22/44 席的段數）。\n分排：依座椅長邊角度分群 → 依前後位置分排 → 同排遇 splitGapMm 以上空隙（走道）斷開。\n高度兩種：\n- 預設：每段中點往下打到最近的「朝上」樓板面（rayFromMm 起打，minZmm 以下的面不算；打不到放樓層高度）。\n- 階梯看台：給 stepBaseZmm＋riserMm，每排高度＝起點＋排序×級高（排序依離 fieldCenter 的水平距離換算，橫通道照寬度往上爬）；makeTiers=true 同時建每排踏面樓板（tierFloorType、tierDepthMm）。\nreplace=true（預設）會先刪同 tag 的舊座椅與舊踏面樓板。apply=false（預設）只預檢。",
+    inputSchema: z.object({
+      "cacheId": z.string().describe("revit_cad_extract 回傳的 cacheId（建議 layers 只取座椅圖層、chainLines=false）"),
+      "layer": z.string().describe("座椅圖層關鍵字").default("Seat"),
+      "tag": z.string().describe("這批座椅的標籤（取代時用），例如 L1、L2").default("seats"),
+      "angleTolDeg": z.number().default(2), "rowTolMm": z.number().default(250), "splitGapMm": z.number().default(1000),
+      "depthMm": z.number().describe("座椅方塊深").default(450), "heightMm": z.number().describe("座椅方塊高").default(450),
+      "view3dId": z.number().int().describe("往下打樓板用的 3D 視圖（不要有樣板、剖面框）").optional(),
+      "rayFromMm": z.number().describe("往下打的起點高程 mm（預設 樓層＋10000）").optional(),
+      "minZmm": z.number().describe("低於這個高程的樓板面不算").optional(),
+      "stepBaseZmm": z.number().describe("階梯看台第 0 排高程 mm（給了就不往下打）").optional(),
+      "riserMm": z.number().describe("階梯級高 mm").default(350),
+      "rowPitchMm": z.number().describe("排距 mm（換算排序用）").default(865),
+      "stackGapMm": z.number().describe("超過這個前後距離視為不同看台").default(6000),
+      "fieldCenter": z.array(z.number()).min(2).max(2).describe("球場中心 [x,y] mm（判定前排）").optional(),
+      "makeTiers": z.boolean().describe("同時建踏面樓板").default(false),
+      "tierFloorType": z.string().describe("踏面樓板類型").optional(),
+      "tierDepthMm": z.number().describe("踏面深 mm").default(865),
+      "replace": z.boolean().default(true),
+      "apply": z.boolean().describe("false＝預檢，true＝執行").default(false),
+    }).strict(), annotations: W,
+  }, async (a) => { try { return ok(await revitRequest<Any>("post", "/cad/seat-rows", undefined, a, LONG)); } catch (e) { return err(e); } });
+
   server.registerTool("revit_list_schedules", {
     title: "List schedules",
     description: "列出模型中的明細表（不含樣板、圖框修訂表、關鍵註記表）：scheduleId、名稱、品類、欄位數。可用 nameContains 篩選名稱。",

@@ -27,6 +27,127 @@ interface PropertyLineAltResult {
 }
 
 export function registerSiteTools(server: McpServer): void {
+  // ── revit_get_property_lines ────────────────────────────────────────────
+  server.registerTool(
+    "revit_get_property_lines",
+    {
+      title: "Read native Property Line geometry",
+      description: `Read every native Revit property line (地界線) in the active model: its curves in order, arcs tessellated to maxSegMm, plus one chained point list (chain) and whether it closes.
+Coordinates are mm, internal coordinates (same as revit_list_elements / revit_create_floors), so chain can be fed straight to revit_create_floors as an outer boundary.`,
+      inputSchema: z.object({
+        maxSegMm: z.number().positive().optional().describe("Max chord length when tessellating arcs (default 2000)"),
+      }).strict(),
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    async (a) => {
+      try { return ok(await revitRequest<Any>("get", "/site/property-lines", a as Any, undefined, LONG)); }
+      catch (e) { return errOut(e); }
+    }
+  );
+
+  // ── revit_get_floor_boundaries ──────────────────────────────────────────
+  server.registerTool(
+    "revit_get_floor_boundaries",
+    {
+      title: "Read floor sketch boundaries",
+      description: `Read the sketch boundary loops of floors, by ids and/or levelName (max 500 floors).
+Each floor returns its loops as point lists in mm (internal coordinates, same as revit_create_floors), arcs tessellated to maxSegMm, with areaM2 per loop — the largest loop is the outer boundary, the rest are openings. Also returns type, level, offset and created/demolished phase.
+Use it to reuse a floor outline as an opening or boundary for revit_create_floors.`,
+      inputSchema: z.object({
+        ids:       z.array(z.number().int()).optional().describe("Floor element ids"),
+        levelName: z.string().optional().describe("Only floors on this level"),
+        maxSegMm:  z.number().positive().optional().describe("Max chord length for arcs (default 2000)"),
+      }).strict(),
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    async (a) => {
+      if (!a.ids?.length && !a.levelName) return errOut("需要 ids 或 levelName");
+      const q: Any = { levelName: a.levelName, maxSegMm: a.maxSegMm };
+      if (a.ids?.length) q.ids = a.ids.join(",");
+      try { return ok(await revitRequest<Any>("get", "/floors/boundary", q, undefined, LONG)); }
+      catch (e) { return errOut(e); }
+    }
+  );
+
+  // ── revit_create_toposolid ──────────────────────────────────────────────
+  server.registerTool(
+    "revit_create_toposolid",
+    {
+      title: "Create Toposolid (地形實體)",
+      description: `Create a Toposolid (地形實體, Revit 2024+) — use this for site / ground, not revit_create_floors.
+Boundary, pick one:
+  - outer: [[x,y],...] mm, internal coordinates (same as revit_create_floors); openings: inner loops cut out
+  - fromPropertyLine=true: use the model's property line (地界線) chained into one closed loop
+cutByIds: after creating, apply Cut Geometry (切割幾何) so these elements (floors, walls, masses…) cut the toposolid — e.g. the building's lowest floors to remove its footprint. Elements that cannot cut are listed in cutFailed.
+apply=false (default) is a preflight: level, type, point count, area and the available ToposolidTypes, no change. apply=true creates it in one transaction.`,
+      inputSchema: z.object({
+        levelName:        z.string().min(1).describe("Level to host the toposolid"),
+        outer:            z.array(z.array(z.number()).min(2).max(3)).min(3).optional().describe("Outer boundary [[x,y],...] mm"),
+        openings:         z.array(z.array(z.array(z.number()).min(2).max(3)).min(3)).optional().describe("Inner loops to cut out"),
+        fromPropertyLine: z.boolean().default(false).describe("Use the model's property line as the outer boundary"),
+        typeName:         z.string().optional().describe("ToposolidType name (or part of it); omit = first available"),
+        heightOffsetMm:   z.number().default(0).describe("Height offset from level, mm"),
+        cutByIds:         z.array(z.number().int()).optional().describe("Elements that should cut the toposolid (Cut Geometry)"),
+        minSegmentMm:     z.number().positive().default(2).describe("Drop edges shorter than this"),
+        apply:            z.boolean().default(false).describe("false = preflight, true = create"),
+      }).strict(),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    },
+    async (a) => {
+      if (!a.fromPropertyLine && !a.outer) return errOut("需要 outer 或 fromPropertyLine=true");
+      try { return ok(await revitRequest<Any>("post", "/site/toposolid", undefined, a, LONG)); }
+      catch (e) { return errOut(e); }
+    }
+  );
+
+  // ── revit_edit_toposolid ────────────────────────────────────────────────
+  server.registerTool(
+    "revit_edit_toposolid",
+    {
+      title: "Edit Toposolid shape / cut",
+      description: `Edit an existing Toposolid (地形實體): add elevation points (形狀編輯) and/or make elements cut it (切割幾何).
+points: [[x,y,z],...] mm — x,y internal coordinates, z = top height RELATIVE TO THE TOPOSOLID'S LEVEL in mm (e.g. GL=0 and design elevation 101.26 m with GL=100.00 m → z=1260). Points outside the toposolid or inside an opening fail and are listed in pointFailed.
+resetShape: clear existing shape points first. cutByIds: elements (floors, walls…) that cut the toposolid.
+apply=false (default) = preflight; apply=true edits in one transaction and returns top/bottom Z.`,
+      inputSchema: z.object({
+        id:         z.number().int().describe("Toposolid element id"),
+        points:     z.array(z.array(z.number()).length(3)).optional().describe("[[x,y,z],...] mm, z relative to level"),
+        resetShape: z.boolean().default(false),
+        cutByIds:   z.array(z.number().int()).optional(),
+        apply:      z.boolean().default(false),
+      }).strict(),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    },
+    async (a) => {
+      try { return ok(await revitRequest<Any>("post", "/site/toposolid/edit", undefined, a, LONG)); }
+      catch (e) { return errOut(e); }
+    }
+  );
+
+  // ── revit_toposolid_type ────────────────────────────────────────────────
+  server.registerTool(
+    "revit_toposolid_type",
+    {
+      title: "Toposolid type: thickness + variable layer",
+      description: `Duplicate a ToposolidType (地形實體類型), set its total thickness and mark the thickest core layer as Variable (可變) so the bottom stays flat while the top follows shape points. Optionally assign the new type to toposolids.
+With a variable layer the bottom sits at (level + offset − thicknessMm); e.g. thicknessMm 300 on GL → bottom fixed at GL−300.
+apply=false (default) = preflight (shows source layers); apply=true creates/updates the type and assigns it.`,
+      inputSchema: z.object({
+        sourceType:  z.string().optional().describe("Source ToposolidType name; omit = first"),
+        newName:     z.string().optional().describe("New type name; reused if it exists"),
+        thicknessMm: z.number().positive().optional().describe("Total thickness mm"),
+        variable:    z.boolean().default(true),
+        assignToIds: z.array(z.number().int()).optional().describe("Toposolid ids to switch to the new type"),
+        apply:       z.boolean().default(false),
+      }).strict(),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    async (a) => {
+      try { return ok(await revitRequest<Any>("post", "/site/toposolid/type", undefined, a, LONG)); }
+      catch (e) { return errOut(e); }
+    }
+  );
+
   // ── revit_create_property_line ──────────────────────────────────────────
   server.registerTool(
     "revit_create_property_line",
