@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { revitRequest } from "../services/revitClient.js";
 import { ResponseFormat } from "../constants.js";
+import { applyArg, preflightResult } from "../services/preflight.js";
 const ok = (d) => ({ content: [{ type: "text", text: "```json\n" + JSON.stringify(d, null, 2) + "\n```" }], structuredContent: d });
 const err = (e) => ({ content: [{ type: "text", text: `Error: ${e instanceof Error ? e.message : e}` }] });
 const W = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false };
@@ -68,11 +69,15 @@ Args:
             viewFamilyType: z.string().optional().describe("Section: section view type name"),
             createType: z.boolean().optional().describe("Section: create the view type if missing (default true)"),
             scale: z.number().int().positive().optional().describe("View scale 1:n"),
+            apply: applyArg,
         }).strict(),
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     }, async (params) => {
         try {
             const view = await revitRequest("post", "/views", undefined, params);
+            const pf = preflightResult(view);
+            if (pf)
+                return pf;
             const text = `✅ Created view [${view.id}]: **${view.name}** (${view.viewType})`;
             return { content: [{ type: "text", text }], structuredContent: view };
         }

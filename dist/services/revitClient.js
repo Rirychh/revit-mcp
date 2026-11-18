@@ -1,5 +1,5 @@
 import axios, { AxiosError } from "axios";
-import { REQUEST_TIMEOUT_MS, PORT_RANGE_START, PORT_RANGE_COUNT } from "../constants.js";
+import { REQUEST_TIMEOUT_MS, WRITE_TIMEOUT_MS, ADDIN_TIMEOUT_MARGIN_MS, PORT_RANGE_START, PORT_RANGE_COUNT } from "../constants.js";
 import { resolvePort, baseUrlFor, clearSelectedPort } from "./instances.js";
 import { authHeaders, invalidateToken, tokenFilePath } from "./token.js";
 /**
@@ -9,7 +9,10 @@ import { authHeaders, invalidateToken, tokenFilePath } from "./token.js";
  * 認證：add-in 要求每個請求都帶 X-Revit-Mcp-Token（token 檔隨埠號，見 token.ts）。
  * add-in 重啟會換 token，所以收到 401 時重讀一次 token 檔並重試一次。
  */
-export async function revitRequest(method, path, params, body, timeoutMs = REQUEST_TIMEOUT_MS) {
+export async function revitRequest(method, path, params, body, timeoutMs = method === "get" ? REQUEST_TIMEOUT_MS : WRITE_TIMEOUT_MS) {
+    // add-in 端的等待時間比這裡短一點，讓它先逾時並回報「沒有執行／仍在執行」。
+    // 如果由這裡先放棄，工作還排在 Revit 主執行緒，之後照樣會執行，AI 重試就做兩次。
+    const addinTimeoutMs = Math.max(5_000, timeoutMs - ADDIN_TIMEOUT_MARGIN_MS);
     const port = await resolvePort();
     const baseURL = baseUrlFor(port);
     for (let attempt = 0; attempt < 2; attempt++) {
@@ -24,6 +27,7 @@ export async function revitRequest(method, path, params, body, timeoutMs = REQUE
                 // X-Revit-Mcp-Token 是 add-in 的 shared secret；沒帶會被回 401。
                 headers: {
                     "Content-Type": "application/json; charset=utf-8",
+                    "X-Revit-Mcp-Timeout-Ms": String(addinTimeoutMs),
                     ...(await authHeaders(port)),
                 },
                 params: method === "get" ? params : undefined,
@@ -59,7 +63,12 @@ function handleError(err, baseURL, port) {
                 `請用 revit_list_instances 重新確認目前開著哪些 Revit ` +
                 `（掃描範圍 ${PORT_RANGE_START}-${PORT_RANGE_START + PORT_RANGE_COUNT - 1}）。`);
         if (err.code === "ECONNABORTED")
-            return "Request timed out. The Revit operation is taking too long.";
+            return ("等不到 Revit 回應（連線逾時）。這個請求可能已在 Revit 裡排隊或執行中；" +
+                "請勿重送同一個修改，先用查詢工具確認模型狀態。");
+        // add-in 的錯誤一律是 { success:false, error }；直接給訊息，不要包一層 JSON。
+        const addinError = err.response?.data?.error;
+        if (err.response?.status === 500 && typeof addinError === "string" && addinError)
+            return addinError;
         if (err.response?.status === 401)
             return (`認證失敗（401）：${baseURL} 上的 add-in 不接受我們的 token。` +
                 `token 檔是 ${tokenFilePath(port)}，由 add-in 啟動時寫入、關閉時刪除。` +
