@@ -4335,6 +4335,48 @@
       }
     },
     {
+      "name": "revit_cad_door_diff",
+      "method": "POST",
+      "route": "/cad/door-diff",
+      "summary": "視圖中 DWG 門圖塊與 Revit 可見門比對（唯讀）：cadOnly（CAD 有 Revit 沒有）、revitOnly（Revit 有 CAD 沒有）、duplicates（同位置重複的門）。",
+      "readOnly": true,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_cad_door_diff",
+      "tsCoverage": "covered",
+      "notes": "直接讀 ImportInstance 幾何（模型座標）；依圖層關鍵字篩線／弧，相距 gapMm 內的圖元聚成一樘門，Revit 門的插入點落在門外框外擴 matchTolMm 內即算對到。不改模型。",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "viewId": { "type": "integer", "description": "放有 DWG 的平面視圖" },
+          "cadName": { "type": "string", "description": "DWG 名稱關鍵字；省略 = 視圖內全部 DWG" },
+          "layers": { "type": "array", "items": { "type": "string" }, "description": "圖層名稱關鍵字，預設 [\"DOOR\"]" },
+          "excludeLayers": { "type": "array", "items": { "type": "string" }, "description": "圖層名含這些字的不收，例如外部參考 \"$0$\"" },
+          "region": {
+            "type": "object",
+            "properties": {
+              "minX": { "type": "number" }, "minY": { "type": "number" },
+              "maxX": { "type": "number" }, "maxY": { "type": "number" }
+            },
+            "description": "只處理這個範圍（mm）"
+          },
+          "gapMm": { "type": "number", "default": 150 },
+          "minSizeMm": { "type": "number", "default": 600 },
+          "maxSizeMm": { "type": "number", "default": 6000 },
+          "matchTolMm": { "type": "number", "default": 500 },
+          "dupTolMm": { "type": "number", "default": 100 },
+          "maxResults": { "type": "integer", "default": 200 }
+        },
+        "required": [
+          "viewId"
+        ]
+      }
+    },
+    {
       "name": "revit_save_document",
       "method": "POST",
       "route": "/documents/save",
@@ -7128,6 +7170,11 @@
             "minItems": 2,
             "maxItems": 3
           },
+          "unjoin": {
+            "type": "boolean",
+            "default": false,
+            "description": "true＝牆端點接到不移動的牆時，自動取消那一端的接合"
+          },
           "apply": {
             "type": "boolean",
             "default": false,
@@ -9463,7 +9510,7 @@
       "name": "revit_curtain_wall",
       "method": "POST",
       "route": "/curtain",
-      "summary": "帷幕牆：查格線／嵌板／豎框、加垂直或水平格線、在格線上加豎框、換嵌板類型。apply=false 預檢。",
+      "summary": "帷幕牆：查格線／嵌板／豎框、加格線（明列／等距／等分）、刪格線、加豎框、換嵌板、設定帷幕牆類型的自動配置與豎框、在量體面上建帷幕系統。apply=false 預檢。",
       "readOnly": false,
       "destructive": false,
       "exposedTo": [
@@ -9483,15 +9530,18 @@
             "enum": [
               "info",
               "grid",
+              "removeGrid",
               "mullions",
-              "panels"
+              "panels",
+              "type",
+              "system"
             ],
             "description": "動作",
             "default": "info"
           },
           "wallId": {
             "type": "integer",
-            "description": "帷幕牆 id"
+            "description": "帷幕牆 id（type、system 不用）"
           },
           "verticalMm": {
             "type": "array",
@@ -9507,6 +9557,26 @@
             },
             "description": "水平格線：離牆底高度 mm"
           },
+          "verticalSpacingMm": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "垂直格線等距 mm（從牆起點起算）"
+          },
+          "horizontalSpacingMm": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "水平格線等距 mm（從牆底起算）"
+          },
+          "verticalDivisions": {
+            "type": "integer",
+            "minimum": 2,
+            "description": "垂直方向等分成幾格"
+          },
+          "horizontalDivisions": {
+            "type": "integer",
+            "minimum": 2,
+            "description": "水平方向等分成幾格"
+          },
           "mullionType": {
             "type": "string",
             "description": "豎框類型"
@@ -9520,7 +9590,7 @@
           },
           "panelType": {
             "type": "string",
-            "description": "嵌板類型"
+            "description": "嵌板類型（panels；type 時為預設嵌板）"
           },
           "panelIds": {
             "type": "array",
@@ -9529,15 +9599,99 @@
             },
             "description": "嵌板 id"
           },
+          "typeName": {
+            "type": "string",
+            "description": "帷幕牆類型（type）"
+          },
+          "vertical": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "類型的垂直格線配置（type）",
+            "properties": {
+              "layout": {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "fixedDistance",
+                  "fixedNumber",
+                  "maximumSpacing",
+                  "minimumSpacing"
+                ]
+              },
+              "spacingMm": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "interiorMullion": {
+                "type": "string"
+              },
+              "border1Mullion": {
+                "type": "string"
+              },
+              "border2Mullion": {
+                "type": "string"
+              }
+            }
+          },
+          "horizontal": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "類型的水平格線配置（type）",
+            "properties": {
+              "layout": {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "fixedDistance",
+                  "fixedNumber",
+                  "maximumSpacing",
+                  "minimumSpacing"
+                ]
+              },
+              "spacingMm": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "interiorMullion": {
+                "type": "string"
+              },
+              "border1Mullion": {
+                "type": "string"
+              },
+              "border2Mullion": {
+                "type": "string"
+              }
+            }
+          },
+          "autoEmbed": {
+            "type": "boolean",
+            "description": "自動嵌入（type）"
+          },
+          "hostId": {
+            "type": "integer",
+            "description": "帷幕系統的宿主元件 id（system）"
+          },
+          "systemType": {
+            "type": "string",
+            "description": "帷幕系統類型（system，省略＝第一個）"
+          },
+          "faces": {
+            "type": "string",
+            "enum": [
+              "vertical",
+              "top",
+              "all"
+            ],
+            "description": "取哪些面（system）",
+            "default": "vertical"
+          },
           "apply": {
             "type": "boolean",
             "default": false,
             "description": "false＝預檢（不改模型），true＝執行"
           }
         },
-        "required": [
-          "wallId"
-        ]
+        "required": []
       }
     },
     {
@@ -9594,6 +9748,170 @@
         "required": [
           "wallIds",
           "targetId"
+        ]
+      }
+    },
+    {
+      "name": "revit_wall_geometry",
+      "method": "POST",
+      "route": "/walls/geometry",
+      "summary": "讀牆定位線幾何（模型內部座標 mm）：直線端點與方向角、弧的起訖點／中點／圓心／半徑，含牆厚、是否帷幕牆、釘選、群組。唯讀。",
+      "readOnly": true,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_wall_geometry",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "v1.10.5 wall geometry; independently implemented",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "wallIds": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "牆 id"
+          },
+          "viewId": {
+            "type": "integer",
+            "description": "列出這個視圖可見的牆"
+          }
+        },
+        "required": []
+      }
+    },
+    {
+      "name": "revit_wall_gap",
+      "method": "POST",
+      "route": "/walls/gap",
+      "summary": "沿指定方向量牆到目標牆的距離：從 fromIds 每道牆定位線取樣，射線打到 toId 牆定位線，回傳最小距離與位置（求貼齊需要的位移量）。唯讀。",
+      "readOnly": true,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_wall_gap",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "v1.10.5 wall geometry; independently implemented",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "fromIds": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "要移動的牆 id"
+          },
+          "toId": {
+            "type": "integer",
+            "description": "目標牆 id（可為帷幕牆、群組內的牆）"
+          },
+          "direction": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "方向 [dx, dy]，例如 [1,0] 為 +X"
+          },
+          "samples": {
+            "type": "integer",
+            "minimum": 2,
+            "maximum": 200,
+            "default": 21,
+            "description": "每道牆取樣點數"
+          }
+        },
+        "required": [
+          "fromIds",
+          "toId",
+          "direction"
+        ]
+      }
+    },
+    {
+      "name": "revit_wall_curve",
+      "method": "POST",
+      "route": "/walls/curve",
+      "summary": "改牆定位線：items [{ wallId, start, end, mid? }]（模型內部座標 mm），給 mid 為三點弧；高度沿用原線。已釘選、群組內的牆不處理。apply=false 預檢。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_wall_curve",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "v1.10.5 wall geometry; independently implemented",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "wallId": {
+                  "type": "integer"
+                },
+                "start": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "description": "起點 [x,y] mm"
+                },
+                "end": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "description": "終點 [x,y] mm"
+                },
+                "mid": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "description": "弧上中間點 [x,y] mm（給了就是弧）"
+                }
+              },
+              "required": [
+                "wallId",
+                "start",
+                "end"
+              ]
+            },
+            "description": "要改的牆"
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "description": "false＝預檢（不改模型），true＝執行"
+          }
+        },
+        "required": [
+          "items"
         ]
       }
     },

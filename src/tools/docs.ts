@@ -202,6 +202,32 @@ Use region (mm) to work one zone at a time on big floors.`,
     try { return txt(await revitRequest("post", "/cad/wall-diff", undefined, a, LONG)); } catch (e) { return err(e); }
   });
 
+  server.registerTool("revit_cad_door_diff", {
+    title: "Compare CAD Doors With Revit Doors",
+    description: `Compare the door blocks of a DWG linked/imported into a plan view with the Revit doors visible in that view. Read-only.
+Reads the CAD geometry straight from Revit (model coordinates), keeps layers whose name contains one of 'layers' (default ["DOOR"]) and not any of 'excludeLayers' (e.g. "$0$" to drop xref layers), clusters lines/arcs within gapMm into one door each, then reports:
+  - cadOnly: CAD doors with no Revit door inside their box (+matchTolMm)
+  - revitOnly: Revit doors with no CAD door block nearby
+  - duplicates: Revit doors of the same type within dupTolMm of each other
+Use region (mm) to work one zone at a time. Delete with revit_delete_elements after the user confirms.`,
+    inputSchema: z.object({
+      viewId: z.number().int().describe("Plan view that shows the DWG"),
+      cadName: z.string().optional().describe("Substring of the DWG name; omit = every DWG in the view"),
+      layers: z.array(z.string()).optional().describe("Layer-name keywords, default [\"DOOR\"]"),
+      excludeLayers: z.array(z.string()).optional().describe("Skip layers containing these, e.g. [\"$0$\"]"),
+      region: z.object({ minX: z.number(), minY: z.number(), maxX: z.number(), maxY: z.number() }).optional(),
+      gapMm: z.number().default(150),
+      minSizeMm: z.number().default(600),
+      maxSizeMm: z.number().default(6000),
+      matchTolMm: z.number().default(500),
+      dupTolMm: z.number().default(100),
+      maxResults: z.number().int().default(200),
+    }).strict(),
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  }, async (a) => {
+    try { return txt(await revitRequest("post", "/cad/door-diff", undefined, a, LONG)); } catch (e) { return err(e); }
+  });
+
   server.registerTool("revit_mass_boxes", {
     title: "Create Mass Boxes",
     description: `Create conceptual masses (one Metric Mass family per box: extruded rectangle or polygon loop) in a project, optionally creating/updating levels and adding mass floors so floor areas are reported.

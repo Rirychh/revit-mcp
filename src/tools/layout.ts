@@ -150,6 +150,9 @@ export function registerLayoutTools(server: McpServer): void {
       "view3dId": z.number().int().describe("往下打樓板用的 3D 視圖（不要有樣板、剖面框）").optional(),
       "rayFromMm": z.number().describe("往下打的起點高程 mm（預設 樓層＋10000）").optional(),
       "minZmm": z.number().describe("低於這個高程的樓板面不算").optional(),
+      "snapToTread": z.boolean().describe("往下打模式：沿前後方向取樣看台頂面，把整排移到最近一級踏面的中心（大片平地不移）").optional(),
+      "snapRangeMm": z.number().describe("snapToTread 前後取樣範圍 mm（預設 900）").optional(),
+      "rayFirst": z.boolean().describe("搭配 stepBaseZmm：先往下打實際看台，打不到的排才用階梯高度，makeTiers 只替這些排建踏面").optional(),
       "stepBaseZmm": z.number().describe("階梯看台第 0 排高程 mm（給了就不往下打）").optional(),
       "riserMm": z.number().describe("階梯級高 mm").default(350),
       "rowPitchMm": z.number().describe("排距 mm（換算排序用）").default(865),
@@ -162,6 +165,58 @@ export function registerLayoutTools(server: McpServer): void {
       "apply": z.boolean().describe("false＝預檢，true＝執行").default(false),
     }).strict(), annotations: W,
   }, async (a) => { try { return ok(await revitRequest<Any>("post", "/cad/seat-rows", undefined, a, LONG)); } catch (e) { return err(e); } });
+
+  server.registerTool("revit_seat_fill", {
+    title: "Fill seat rows on stand treads",
+    description: "依模型看台的踏面補滿整排座椅：以現有 SEATROW 座椅（revit_cad_seat_rows 產生）為種子分區塊，沿前後方向往下打看台構件偵測每一級踏面；每座看台第一級、最後一級當走道不放，其餘每級放一排（左右範圍取最近的種子排，往後延伸可補到沒有 CAD 座椅的上層看台）。apply=true 會刪除所有 SEATROW 座椅後重建。apply=false（預設）只預檢。",
+    inputSchema: z.object({
+      "view3dId": z.number().int().describe("打點用 3D 視圖（不要有樣板、剖面框）"),
+      "standIds": z.array(z.number().int()).describe("看台構件 id；省略＝所有內建族群樓板（排除草皮）").optional(),
+      "fieldCenter": z.array(z.number()).min(2).max(2).describe("球場中心 [x,y] mm；省略＝座椅中心").optional(),
+      "stepMm": z.number().describe("前後取樣間距 mm（預設 150）").optional(),
+      "extendFrontMm": z.number().describe("第一排之前多打多遠（預設 3000）").optional(),
+      "extendBackMm": z.number().describe("最後一排之後多打多遠（預設 25000，補上層看台用）").optional(),
+      "minTreadMm": z.number().describe("踏面最小深度（預設 500）").optional(),
+      "maxTreadMm": z.number().describe("超過視為平台、分隔看台（預設 3000）").optional(),
+      "maxRiseMm": z.number().describe("級高上限，超過視為另一座看台（預設 700）").optional(),
+      "tag": z.string().describe("新座椅標籤（預設 FILL）").optional(),
+      "document": z.string().describe("目標檔名關鍵字;只有多個 Revit 同時開著時需要。").optional(),
+      "apply": z.boolean().describe("false＝預檢，true＝執行").default(false),
+    }).strict(), annotations: W,
+  }, async (a) => { try { return ok(await revitRequest<Any>("post", "/seats/fill", undefined, a, LONG)); } catch (e) { return err(e); } });
+
+  server.registerTool("revit_seat_restyle", {
+    title: "Restyle seat rows as swept seat profile",
+    description: "把現有整排座椅（SEATROW）換成「座椅斷面沿整排掃掠」的形狀，位置與排數不動：預設斷面＝椅腳、椅面（高 400～450、深 450）、略後傾的椅背（高 820），椅背朝外、面向球場。profile 可自訂 [[u,v],...] mm（u＝往後、v＝往上）。apply=false（預設）只預檢。",
+    inputSchema: z.object({
+      "profile": z.array(z.array(z.number()).min(2).max(2)).describe("自訂斷面 [[u,v],...] mm").optional(),
+      "seatPitchMm": z.number().describe("逐席間距 mm（0＝整排連續，預設 0）").optional(),
+      "seatWidthMm": z.number().describe("逐席時每張寬 mm（預設 450）").optional(),
+      "alignFrontView3dId": z.number().int().describe("給 3D 視圖 id：座椅前緣對齊踏面前緣（射線找落差）；不給＝斷面置中於中心線").optional(),
+      "frontInsetMm": z.number().describe("前緣內縮 mm（預設 0）").optional(),
+      "maxNoseMm": z.number().describe("從中心線往前找前緣的最遠距離 mm（預設 700；超過＝深踏面後排，維持置中）").optional(),
+      "pruneOffTread": z.boolean().describe("逐席檢查椅子底下是否為踏面（需 alignFrontView3dId），不在踏面上的刪掉、整排都不在就刪整排；apply=false 只回報數量").optional(),
+      "fieldCenter": z.array(z.number()).min(2).max(2).describe("球場中心 [x,y] mm；省略＝座椅中心").optional(),
+      "document": z.string().describe("目標檔名關鍵字;只有多個 Revit 同時開著時需要。").optional(),
+      "apply": z.boolean().describe("false＝預檢，true＝執行").default(false),
+    }).strict(), annotations: W,
+  }, async (a) => { try { return ok(await revitRequest<Any>("post", "/seats/restyle", undefined, a, LONG)); } catch (e) { return err(e); } });
+
+  server.registerTool("revit_railing_balusters", {
+    title: "Railing baluster placement",
+    description: "讀取／修改欄杆類型的「欄杆柱放置」（主要圖樣、對正、超出長度填滿、各欄杆柱底頂偏移與間距、起點／轉角／終點柱）。給 newTypeName 會先複製類型再改，railingIds 會換成該類型。apply=false（預設）只回報目前設定。",
+    inputSchema: z.object({
+      "type": z.string().describe("欄杆類型名稱或 id"),
+      "newTypeName": z.string().describe("複製成新類型再改（已存在就直接用）").optional(),
+      "justification": z.enum(["beginning", "center", "end", "spread"]).describe("主要圖樣對正；spread＝展開圖樣以符合").optional(),
+      "excessFill": z.enum(["none"]).describe("超出長度填滿").optional(),
+      "balusters": z.array(z.object({ index: z.number().int(), baseOffsetMm: z.number().optional(), topOffsetMm: z.number().optional(), distanceMm: z.number().optional(), offsetMm: z.number().optional() })).describe("修改主要圖樣第 index 支欄杆柱").optional(),
+      "cornerPost": z.enum(["none"]).describe("轉角柱改為無").optional(),
+      "railingIds": z.array(z.number().int()).describe("換成（新）類型的欄杆").optional(),
+      "document": z.string().describe("目標檔名關鍵字;只有多個 Revit 同時開著時需要。").optional(),
+      "apply": z.boolean().describe("false＝只讀，true＝執行").default(false),
+    }).strict(), annotations: W,
+  }, async (a) => { try { return ok(await revitRequest<Any>("post", "/railings/balusters", undefined, a, LONG)); } catch (e) { return err(e); } });
 
   server.registerTool("revit_list_schedules", {
     title: "List schedules",

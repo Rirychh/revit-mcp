@@ -38,16 +38,35 @@ export function registerTypesAreasTools(server: McpServer): void {
 
   server.registerTool("revit_curtain_wall", {
     title: "Curtain wall",
-    description: "帷幕牆編輯（wallId＝帷幕牆）：\n- action info：格線位置（mm）、嵌板依類型分組與 id、豎框統計、可用豎框與嵌板類型。\n- action grid：verticalMm（離牆起點的距離，垂直格線）、horizontalMm（離牆底的高度，水平格線）。\n- action mullions：mullionType，gridLineIds（省略＝全部格線）；邊框豎框跟著牆類型設定。\n- action panels：panelType，panelIds（省略＝全部嵌板），例如換成玻璃門或實心嵌板。\napply=false（預設）只預檢；任何錯誤整批回滾。",
+    description: "帷幕牆編輯。建帷幕牆本體用 revit_create_walls（牆類型選帷幕牆類型）。\n- action info（wallId）：格線位置（mm，typeDriven＝類型自動配置產生）、嵌板依類型分組與 id、豎框統計、可用豎框與嵌板類型。\n- action grid（wallId）：verticalMm（離牆起點距離）、horizontalMm（離牆底高度）明列位置；或 verticalSpacingMm／horizontalSpacingMm 等距、verticalDivisions／horizontalDivisions 等分；與既有格線重疊（±1 mm）的位置自動跳過。\n- action removeGrid（wallId）：gridLineIds，格線上的豎框一起刪。\n- action mullions（wallId）：mullionType，gridLineIds（省略＝全部格線）；邊框豎框跟著牆類型設定。\n- action panels（wallId）：panelType，panelIds（省略＝全部嵌板），例如換成玻璃門或實心嵌板。\n- action type（typeName＝帷幕牆類型，不用 wallId）：vertical／horizontal { layout none｜fixedDistance｜fixedNumber｜maximumSpacing｜minimumSpacing, spacingMm, interiorMullion, border1Mullion, border2Mullion（給 none＝不要） }、panelType、autoEmbed；不給設定＝讀目前值。會影響所有同類型的牆，只改部分請先 revit_duplicate_type。\n- action system（不用 wallId）：hostId（量體／一般模型／內建模型）、systemType、faces vertical｜top｜all（預設 vertical，all 不含底面），在面上建帷幕系統。\napply=false（預設）只預檢；任何錯誤整批回滾。",
     inputSchema: z.object({
-      "action": z.enum(["info", "grid", "mullions", "panels"]).describe("動作").default("info"),
-      "wallId": z.number().int().describe("帷幕牆 id"),
+      "action": z.enum(["info", "grid", "removeGrid", "mullions", "panels", "type", "system"]).describe("動作").default("info"),
+      "wallId": z.number().int().describe("帷幕牆 id（type、system 不用）").optional(),
       "verticalMm": z.array(z.number()).describe("垂直格線：離牆起點距離 mm").optional(),
       "horizontalMm": z.array(z.number()).describe("水平格線：離牆底高度 mm").optional(),
+      "verticalSpacingMm": z.number().positive().describe("垂直格線等距 mm（從牆起點起算）").optional(),
+      "horizontalSpacingMm": z.number().positive().describe("水平格線等距 mm（從牆底起算）").optional(),
+      "verticalDivisions": z.number().int().min(2).describe("垂直方向等分成幾格").optional(),
+      "horizontalDivisions": z.number().int().min(2).describe("水平方向等分成幾格").optional(),
       "mullionType": z.string().describe("豎框類型").optional(),
       "gridLineIds": z.array(z.number().int()).describe("格線 id").optional(),
-      "panelType": z.string().describe("嵌板類型").optional(),
+      "panelType": z.string().describe("嵌板類型（panels；type 時為預設嵌板）").optional(),
       "panelIds": z.array(z.number().int()).describe("嵌板 id").optional(),
+      "typeName": z.string().describe("帷幕牆類型（type）").optional(),
+      "vertical": z.object({
+        "layout": z.enum(["none", "fixedDistance", "fixedNumber", "maximumSpacing", "minimumSpacing"]).optional(),
+        "spacingMm": z.number().positive().optional(),
+        "interiorMullion": z.string().optional(), "border1Mullion": z.string().optional(), "border2Mullion": z.string().optional(),
+      }).strict().describe("類型的垂直格線配置（type）").optional(),
+      "horizontal": z.object({
+        "layout": z.enum(["none", "fixedDistance", "fixedNumber", "maximumSpacing", "minimumSpacing"]).optional(),
+        "spacingMm": z.number().positive().optional(),
+        "interiorMullion": z.string().optional(), "border1Mullion": z.string().optional(), "border2Mullion": z.string().optional(),
+      }).strict().describe("類型的水平格線配置（type）").optional(),
+      "autoEmbed": z.boolean().describe("自動嵌入（type）").optional(),
+      "hostId": z.number().int().describe("帷幕系統的宿主元件 id（system）").optional(),
+      "systemType": z.string().describe("帷幕系統類型（system，省略＝第一個）").optional(),
+      "faces": z.enum(["vertical", "top", "all"]).describe("取哪些面（system）").default("vertical"),
       "apply": z.boolean().describe("false＝預檢（不改模型），true＝執行").default(false),
     }).strict(), annotations: W,
   }, async (a) => { try { return ok(await revitRequest<Any>("post", "/curtain", undefined, a, LONG)); } catch (e) { return err(e); } });
@@ -63,6 +82,40 @@ export function registerTypesAreasTools(server: McpServer): void {
       "apply": z.boolean().describe("false＝預檢（不改模型），true＝執行").default(false),
     }).strict(), annotations: W,
   }, async (a) => { try { return ok(await revitRequest<Any>("post", "/walls/attach", undefined, a, LONG)); } catch (e) { return err(e); } });
+
+  server.registerTool("revit_wall_geometry", {
+    title: "wall geometry",
+    description: "讀牆定位線幾何（模型內部座標 mm，唯讀）：wallIds 或 viewId（該視圖可見的牆）。\n回傳每道牆的 geometry：line（start、end、lengthMm、directionDeg）或 arc（start、end、mid、center、radiusMm），以及 widthMm、curtain、pinned、groupId。\n相近：算兩道牆之間的距離用 revit_wall_gap；改定位線用 revit_wall_curve。",
+    inputSchema: z.object({
+      "wallIds": z.array(z.number().int()).describe("牆 id").optional(),
+      "viewId": z.number().int().describe("列出這個視圖可見的牆").optional(),
+    }).strict(), annotations: R,
+  }, async (a) => { try { return ok(await revitRequest<Any>("post", "/walls/geometry", undefined, a, LONG)); } catch (e) { return err(e); } });
+
+  server.registerTool("revit_wall_gap", {
+    title: "wall gap",
+    description: "沿方向量距離（唯讀）：fromIds 每道牆的定位線取樣 samples 點，沿 direction 射線打到 toId 牆的定位線，回傳每道牆的 minGapMm 與整體最小值 minGapMm／atWallId／at。\n距離是定位線對定位線；要面對面貼齊，再扣掉兩道牆各自定位線到外表面的距離（一般為半個牆厚，widthMm 有附）。目標定位線只支援直線或弧。\n相近：讀幾何用 revit_wall_geometry；整批移動用 revit_move_elements。",
+    inputSchema: z.object({
+      "fromIds": z.array(z.number().int()).min(1).describe("要移動的牆 id"),
+      "toId": z.number().int().describe("目標牆 id（可為帷幕牆、群組內的牆）"),
+      "direction": z.array(z.number()).length(2).describe("方向 [dx, dy]，例如 [1,0] 為 +X"),
+      "samples": z.number().int().min(2).max(200).describe("每道牆取樣點數").default(21),
+    }).strict(), annotations: R,
+  }, async (a) => { try { return ok(await revitRequest<Any>("post", "/walls/gap", undefined, a, LONG)); } catch (e) { return err(e); } });
+
+  server.registerTool("revit_wall_curve", {
+    title: "wall curve",
+    description: "改牆定位線：items [{ wallId, start:[x,y], end:[x,y], mid?:[x,y] }]（模型內部座標 mm，可先用 revit_wall_geometry 讀）。給 mid＝三點弧，不給＝直線；高度沿用原定位線。\n已釘選的先用 revit_pin_elements 解除；群組內的牆不處理（不解除群組）。改定位線會影響接合、房間邊界與牆上的門窗。\napply=false（預設）回傳每道牆的改前改後；確認後 apply=true，單一交易，任何錯誤整批回滾。",
+    inputSchema: z.object({
+      "items": z.array(z.object({
+        "wallId": z.number().int(),
+        "start": z.array(z.number()).length(2).describe("起點 [x,y] mm"),
+        "end": z.array(z.number()).length(2).describe("終點 [x,y] mm"),
+        "mid": z.array(z.number()).length(2).describe("弧上中間點 [x,y] mm（給了就是弧）").optional(),
+      }).strict()).min(1).describe("要改的牆"),
+      "apply": z.boolean().describe("false＝預檢（不改模型），true＝執行").default(false),
+    }).strict(), annotations: W,
+  }, async (a) => { try { return ok(await revitRequest<Any>("post", "/walls/curve", undefined, a, LONG)); } catch (e) { return err(e); } });
 
   server.registerTool("revit_set_type_layers", {
     title: "Set type layers",

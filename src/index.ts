@@ -55,7 +55,10 @@ const INSTRUCTIONS = [
   "會改模型的工具預設只預檢（apply=false 或 dryRun=true）：先看回報，確認後再用 apply=true 執行；一次呼叫在單一交易裡完成，任何錯誤整批回滾、模型不變。",
   "不知道名稱或 id 時先查：樓層 revit_list_levels、類型 revit_list_build_types、元件 revit_list_elements、視圖 revit_list_views、圖紙 revit_list_sheets。",
   "要確認結果長什麼樣：revit_screenshot_view，或 revit_labeled_snapshot（圖上標號對照元件 id）。",
-  "多個 Revit 同時開著時，會改模型的工具要加 document（作用中檔名關鍵字）或先用 revit_use_instance 指定目標；沒指定會擋下不執行。",
+  "多個 Revit 同時開著時，會改模型的工具要加 document（作用中檔名關鍵字）或先用 revit_use_instance 指定目標；沒指定會擋下不執行。查詢工具也一律帶 document，否則可能讀到另一個 Revit 的檔。",
+  "同一台電腦可能有其他對話同時在操作另一個 Revit：port 依開啟先後分配，不要假設 48884 是自己的，一律用 document 指名。",
+  "絕不用 Stop-Process／taskkill／CloseMainWindow 之類對所有 Revit 行程下手；要關檔用 revit_close_document 只關自己的檔，要結束 Revit 行程時只針對自己啟動的那個 pid，且先存檔並向使用者確認。",
+  "部署新版 add-in 需要所有 Revit 都關閉（DLL 會被鎖），這要先請使用者協調所有使用中的 Revit，不可自行關閉別人的 Revit。",
   "刪除、清除、關檔、同步中央這類動作執行前先跟使用者確認。",
   "新建族（build_family、輪廓族、量體）若有 %LOCALAPPDATA%\\revit-mcp\\naming.json，會自動補上設定的前綴；最終名稱以回傳結果為準。",
 ].join("\n");

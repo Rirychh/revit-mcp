@@ -65,11 +65,22 @@ Supported viewType: FloorPlan, Section, 3D.
 Args:
   - viewType (string): Type of view to create — "FloorPlan", "Section", or "3D"
   - levelName (string, optional): Required for FloorPlan — the level to create the plan for
-  - name (string, optional): Custom name for the new view`,
+  - name (string, optional): Custom name for the new view
+  - Section only: start/end = cut line [x, y] in mm (project coordinates); the view looks to the RIGHT of start→end unless lookLeft=true.
+    bottom/top = box elevations (mm), farClip = view depth (mm), viewFamilyType = section type name (duplicated from the default section type if missing and createType=true), scale = 1:n`,
       inputSchema: z.object({
         viewType:  z.enum(["FloorPlan", "Section", "3D"]).describe("Type of view"),
         levelName: z.string().optional().describe("Level name (required for FloorPlan)"),
         name:      z.string().optional().describe("Custom view name"),
+        start:     z.array(z.number()).length(2).optional().describe("Section: cut line start [x, y] mm"),
+        end:       z.array(z.number()).length(2).optional().describe("Section: cut line end [x, y] mm"),
+        bottom:    z.number().optional().describe("Section: box bottom elevation mm (default -10000)"),
+        top:       z.number().optional().describe("Section: box top elevation mm (default 60000)"),
+        farClip:   z.number().positive().optional().describe("Section: view depth mm (default 3000)"),
+        lookLeft:  z.boolean().optional().describe("Section: look to the left of start→end (default false = right)"),
+        viewFamilyType: z.string().optional().describe("Section: section view type name"),
+        createType: z.boolean().optional().describe("Section: create the view type if missing (default true)"),
+        scale:     z.number().int().positive().optional().describe("View scale 1:n"),
       }).strict(),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },

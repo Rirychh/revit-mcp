@@ -15,6 +15,7 @@ export function registerEditTools(server) {
         inputSchema: z.object({
             "elementIds": z.array(z.number().int()).min(1).max(5000).describe("元件 id"),
             "deltaMm": z.array(z.number()).min(2).max(3).describe("位移 [dx, dy, dz]（mm，模型座標；dz 可省略）"),
+            "unjoin": z.boolean().describe("true＝牆端點接到不移動的牆時，自動取消那一端的接合（避免「無法保持接合元素」整批回滾），預檢會列出 unjoinEnds").default(false),
             "apply": z.boolean().describe("false＝預檢（不改模型），true＝執行").default(false),
         }).strict(), annotations: W,
     }, async (a) => { try {

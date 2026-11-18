@@ -144,7 +144,33 @@ export function installTargetGuard(server: McpServer): void {
   const orig = server.registerTool.bind(server) as (...a: any[]) => any;
 
   (server as any).registerTool = (name: string, config: any, cb: any) => {
-    if (SKIP.has(name) || config?.annotations?.readOnlyHint === true) return orig(name, config, cb);
+    if (SKIP.has(name)) return orig(name, config, cb);
+
+    // 唯讀工具：不強制指定目標，但多 Revit 時可用選填的 document 指名要讀哪個檔，
+    // 免得讀到另一個 Revit 的作用中檔案。沒給 document 時行為與以前相同。
+    if (config?.annotations?.readOnlyHint === true) {
+      const hadR = config?.inputSchema !== undefined;
+      if (hadR && declaresDocument(config.inputSchema)) return orig(name, config, cb);
+      const docFieldR = z.string().optional().describe(DOC_DESC);
+      const inputSchemaR = !hadR
+        ? z.object({ document: docFieldR })
+        : typeof config.inputSchema.extend === "function"
+          ? config.inputSchema.extend({ document: docFieldR })
+          : { ...config.inputSchema, document: docFieldR };
+      const wrappedR = async (args: any, extra: any) => {
+        const { document, ...rest } = args ?? {};
+        let tagR: any = null;
+        if (document) {
+          try {
+            const t = await chooseTarget(document, false);
+            tagR = { type: "text", text: `[目標] port ${t.port}｜${t.activeDocument}` };
+          } catch (e) { return { content: [{ type: "text", text: `Error: ${e instanceof Error ? e.message : e}` }], isError: true }; }
+        }
+        const res = hadR ? await cb(rest, extra) : await cb(extra);
+        return tagR ? { ...res, content: [tagR, ...(res?.content ?? [])] } : res;
+      };
+      return orig(name, { ...config, inputSchema: inputSchemaR }, wrappedR);
+    }
 
     const had = config?.inputSchema !== undefined;
     const ownDoc = had && declaresDocument(config.inputSchema);

@@ -10,7 +10,12 @@ const paramSchema = z.object({
     category: z.string().optional().describe("familyType only: category, e.g. DetailComponents / GenericAnnotation"),
 });
 const elementSchema = z.object({
-    kind: z.enum(["filledRegion", "maskingRegion", "glyph", "line", "nested", "label"]),
+    kind: z.enum(["filledRegion", "maskingRegion", "glyph", "line", "nested", "label", "extrusion"]),
+    plane: z.enum(["XY", "XZ", "YZ"]).optional().describe("extrusion: sketch plane (XY normal +Z, XZ normal +Y, YZ normal +X); loops/rects are (u,v) in that plane"),
+    offset: z.number().optional().describe("extrusion: sketch plane position along its normal, mm (default 0)"),
+    start: z.number().optional().describe("extrusion: start along normal from the sketch plane, mm (default 0)"),
+    end: z.number().optional().describe("extrusion: end along normal from the sketch plane, mm (default 100)"),
+    material: z.string().optional().describe("extrusion: material name (created in the family if missing; color sets its shading)"),
     loops: z.array(z.array(pt)).optional().describe("filledRegion/maskingRegion: point loops in mm; extra loops become holes"),
     rects: z.array(z.array(z.number()).length(4)).optional().describe("filledRegion/maskingRegion: [cx, cy, w, h] rectangles in mm"),
     color: z.array(z.number().int().min(0).max(255)).length(3).optional().describe("filledRegion/glyph solid colour RGB"),
@@ -77,6 +82,7 @@ Element kinds:
   - line          : detail lines
   - nested        : place a nested family (listed in nestedFamilies); typeParam links its type to a familyType parameter; paramMap links its instance parameters to host parameters
   - label         : copy a label from an existing family (source / sourceProjectFamily), rename its parameter (param) — use revit_scan_family_labels first to find a usable label (bound to a family parameter, not a built-in one). Labels only live in annotation families (use template "Metric Generic Annotation.rft").
+  - extrusion     : solid 3D extrusion (needs a model template, e.g. "公制一般模型.rft" / "Metric Generic Model.rft" or 公制家具.rft). Profile = loops/rects as (u,v) on plane XY/XZ/YZ, extruded from start to end along the plane normal; optional material + color.
 
 Visibility: set visibleParam to a yes/no parameter name. Formula parameters (e.g. 單格 = not(四格)) are applied last.
 Typical workflow for a code box: build one small family per code with a glyph, then build the host family that nests them and exposes familyType parameters.
