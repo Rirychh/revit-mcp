@@ -56,6 +56,31 @@ Args:
     catch (e) {
         return err(e);
     } });
+    server.registerTool("revit_view_color_scheme", {
+        title: "Set a view / view template colour scheme",
+        description: `色彩計畫（等同性質 →「色彩計畫」→ 品類 → 計畫）：設在視圖或視圖樣板上。
+Args:
+  - templateNames / viewNames / viewIds: 目標（樣板會影響所有套用它的視圖，預檢會列出 usedBy）
+  - scheme: 色彩計畫名稱或 id；省略或 "" = 設為無
+  - category: Rooms（預設）| Areas | MEPSpaces
+  - list: true 只列出該品類可用的色彩計畫
+  - apply: ${applyDesc}
+相近：視圖樣板套用用 revit_apply_view_template；依參數上色（元件覆寫）用 revit_color_by_parameter。`,
+        inputSchema: z.object({
+            templateNames: z.array(z.string()).optional(),
+            viewNames: z.array(z.string()).optional(),
+            viewIds: z.array(z.number().int()).optional(),
+            scheme: z.string().optional(),
+            category: z.string().optional(),
+            list: z.boolean().optional(),
+            apply: z.boolean().default(false).describe(applyDesc),
+        }).strict(), annotations: W,
+    }, async (a) => { try {
+        return ok(await revitRequest("post", "/views/color-scheme", undefined, a));
+    }
+    catch (e) {
+        return err(e);
+    } });
     server.registerTool("revit_show_grids_3d", {
         title: "Show grids in 3D views",
         description: `設定 3D 視圖的「顯示柱線」（Show Grids，Revit 2022+）：柱線畫在哪些樓層平面上。

@@ -333,12 +333,15 @@ Args:
   - title: exact document title or full path
   - save: save before closing (default false)
   - force: discard unsaved changes (default false)
-  - dryRun: true = preview (default); false = actually close`,
+  - dryRun: true = preview (default); false = actually close
+  - switchActive: close the active document by switching to another open document first`,
         inputSchema: z.object({
             title: z.string().min(1).describe("Exact Document.Title or full path"),
             save: z.boolean().default(false),
             force: z.boolean().default(false),
             dryRun: z.boolean().default(true),
+            switchActive: z.boolean().default(false).describe("If the target is the active document, first switch to another open document, then close it"),
+            switchTo: z.string().optional().describe("With switchActive: title fragment of the document to switch to (default: first other open document)"),
         }).strict(),
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
     }, async (a) => {

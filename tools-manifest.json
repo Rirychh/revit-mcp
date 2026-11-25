@@ -3,8 +3,8 @@
   "title": "Revit MCP tool manifest — single source of truth",
   "authority": "RevitHttpServer.Route() in RevitHttpServer.cs is the authoritative capability list. Every arm of that routing table has exactly one entry in tools[]. If you add a route, add an entry here in the same commit.",
   "naming": "Tool names follow the TypeScript MCP server (revit-mcp/src/tools/*.ts), because those are the names the user already calls from Claude Desktop. Where a route had no TS tool, a new name was coined in the same revit_<verb>_<noun> style.",
-  "routeArmCount": 170,
-  "toolCount": 170,
+  "routeArmCount": 178,
+  "toolCount": 184,
   "consumers": {
     "panel": "RevitMcpAddin Ai/RevitTools.cs — the Claude chat panel inside the Revit window. Loads this file as an embedded resource and generates its Anthropic tool definitions from it. Calls RevitHttpServer.Route() directly (in-process, via RevitApiExecutor/ExternalEvent) — it never goes over HTTP, so no token is involved.",
     "mcp": "revit-mcp/src/index.ts — the Node MCP server for Claude Desktop. Goes over authenticated HTTP. NOT yet generated from this manifest; see tsCoverage on each entry."
@@ -317,10 +317,65 @@
             "type": "boolean",
             "default": true,
             "description": "刪掉某些樣板自帶的說明文字"
+          },
+          "category": {
+            "type": "string",
+            "description": "族品類，例如 Furniture、GenericModel"
+          },
+          "referencePlanes": {
+            "type": "array",
+            "description": "參數化：參考平面 [{name, axis: x|y, at(mm)}]"
+          },
+          "dimensions": {
+            "type": "array",
+            "description": "參數化：平面間尺寸 [{from, to, label?, lock?}]；center_lr / center_fb 為樣板中心平面"
+          },
+          "types": {
+            "type": "array",
+            "description": "多類型 [{name, values:{參數:值}}]，逐一 Regenerate 並回報外框"
           }
         },
         "required": [
           "savePath"
+        ]
+      }
+    },
+    {
+      "name": "revit_rename_family",
+      "method": "POST",
+      "route": "/families/rename",
+      "summary": "專案內族群改名、類型改名；預設預檢。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_rename_family",
+      "tsCoverage": "covered",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "family": {
+            "type": "string",
+            "description": "目前族群名稱"
+          },
+          "newName": {
+            "type": "string",
+            "description": "新族群名稱"
+          },
+          "types": {
+            "type": "object",
+            "description": "{舊類型名: 新類型名}"
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "required": [
+          "family"
         ]
       }
     },
@@ -2041,7 +2096,7 @@
       "name": "revit_close_document",
       "method": "POST",
       "route": "/documents/close",
-      "summary": "關閉指定的已開啟文件（可選擇存檔或丟棄變更）。",
+      "summary": "關閉指定的已開啟文件（可選擇存檔或丟棄變更）；switchActive=true 可關作用中文件。",
       "readOnly": false,
       "destructive": true,
       "exposedTo": [
@@ -2073,6 +2128,15 @@
             "type": "boolean",
             "default": true,
             "description": "true＝預檢，false＝真的關閉"
+          },
+          "switchActive": {
+            "type": "boolean",
+            "default": false,
+            "description": "目標是作用中文件時，先切到另一份開著的文件再關"
+          },
+          "switchTo": {
+            "type": "string",
+            "description": "switchActive 時要切過去的文件名關鍵字；省略＝第一份其他文件"
           }
         },
         "required": [
@@ -4323,15 +4387,34 @@
         "properties": {
           "categories": {
             "type": "array",
-            "items": { "type": "string" },
+            "items": {
+              "type": "string"
+            },
             "minItems": 1,
             "description": "OST_ 名稱（OST_StructuralColumns）或顯示名稱（結構柱）"
           },
-          "viewId": { "type": "integer", "description": "只選這張視圖看得到的；省略 = 整個專案" },
-          "levelName": { "type": "string", "description": "限定樓層" },
-          "excludeInOptions": { "type": "boolean", "default": true, "description": "略過已在設計選項內的元件" },
-          "zoom": { "type": "boolean", "default": false },
-          "apply": { "type": "boolean", "default": false, "description": "true 才真的選取" }
+          "viewId": {
+            "type": "integer",
+            "description": "只選這張視圖看得到的；省略 = 整個專案"
+          },
+          "levelName": {
+            "type": "string",
+            "description": "限定樓層"
+          },
+          "excludeInOptions": {
+            "type": "boolean",
+            "default": true,
+            "description": "略過已在設計選項內的元件"
+          },
+          "zoom": {
+            "type": "boolean",
+            "default": false
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "description": "true 才真的選取"
+          }
         },
         "required": [
           "categories"
@@ -4356,26 +4439,76 @@
       "input_schema": {
         "type": "object",
         "properties": {
-          "viewId": { "type": "integer", "description": "放有 DWG 的平面視圖" },
-          "cadName": { "type": "string", "description": "DWG 名稱關鍵字；省略 = 視圖內全部 DWG" },
-          "layers": { "type": "array", "items": { "type": "string" }, "description": "圖層名稱關鍵字，預設 [\"WALL\"]" },
+          "viewId": {
+            "type": "integer",
+            "description": "放有 DWG 的平面視圖"
+          },
+          "cadName": {
+            "type": "string",
+            "description": "DWG 名稱關鍵字；省略 = 視圖內全部 DWG"
+          },
+          "layers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "圖層名稱關鍵字，預設 [\"WALL\"]"
+          },
           "region": {
             "type": "object",
             "properties": {
-              "minX": { "type": "number" }, "minY": { "type": "number" },
-              "maxX": { "type": "number" }, "maxY": { "type": "number" }
+              "minX": {
+                "type": "number"
+              },
+              "minY": {
+                "type": "number"
+              },
+              "maxX": {
+                "type": "number"
+              },
+              "maxY": {
+                "type": "number"
+              }
             },
             "description": "只處理這個範圍（mm）"
           },
-          "minThicknessMm": { "type": "number", "default": 70 },
-          "maxThicknessMm": { "type": "number", "default": 650 },
-          "angleTolDeg": { "type": "number", "default": 1.0 },
-          "matchTolMm": { "type": "number", "default": 300 },
-          "minLengthMm": { "type": "number", "default": 300 },
-          "maxResults": { "type": "integer", "default": 200 },
-          "apply": { "type": "boolean", "default": false, "description": "true 才建牆" },
-          "wallTypeName": { "type": "string", "description": "指定牆類型；省略 = 依厚度配最接近的基本牆" },
-          "heightMm": { "type": "number", "description": "牆高；省略 = 同層可見牆高中位數" }
+          "minThicknessMm": {
+            "type": "number",
+            "default": 70
+          },
+          "maxThicknessMm": {
+            "type": "number",
+            "default": 650
+          },
+          "angleTolDeg": {
+            "type": "number",
+            "default": 1
+          },
+          "matchTolMm": {
+            "type": "number",
+            "default": 300
+          },
+          "minLengthMm": {
+            "type": "number",
+            "default": 300
+          },
+          "maxResults": {
+            "type": "integer",
+            "default": 200
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "description": "true 才建牆"
+          },
+          "wallTypeName": {
+            "type": "string",
+            "description": "指定牆類型；省略 = 依厚度配最接近的基本牆"
+          },
+          "heightMm": {
+            "type": "number",
+            "description": "牆高；省略 = 同層可見牆高中位數"
+          }
         },
         "required": [
           "viewId"
@@ -4400,24 +4533,70 @@
       "input_schema": {
         "type": "object",
         "properties": {
-          "viewId": { "type": "integer", "description": "放有 DWG 的平面視圖" },
-          "cadName": { "type": "string", "description": "DWG 名稱關鍵字；省略 = 視圖內全部 DWG" },
-          "layers": { "type": "array", "items": { "type": "string" }, "description": "圖層名稱關鍵字，預設 [\"DOOR\"]" },
-          "excludeLayers": { "type": "array", "items": { "type": "string" }, "description": "圖層名含這些字的不收，例如外部參考 \"$0$\"" },
+          "viewId": {
+            "type": "integer",
+            "description": "放有 DWG 的平面視圖"
+          },
+          "cadName": {
+            "type": "string",
+            "description": "DWG 名稱關鍵字；省略 = 視圖內全部 DWG"
+          },
+          "layers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "圖層名稱關鍵字，預設 [\"DOOR\"]"
+          },
+          "excludeLayers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "圖層名含這些字的不收，例如外部參考 \"$0$\""
+          },
           "region": {
             "type": "object",
             "properties": {
-              "minX": { "type": "number" }, "minY": { "type": "number" },
-              "maxX": { "type": "number" }, "maxY": { "type": "number" }
+              "minX": {
+                "type": "number"
+              },
+              "minY": {
+                "type": "number"
+              },
+              "maxX": {
+                "type": "number"
+              },
+              "maxY": {
+                "type": "number"
+              }
             },
             "description": "只處理這個範圍（mm）"
           },
-          "gapMm": { "type": "number", "default": 150 },
-          "minSizeMm": { "type": "number", "default": 600 },
-          "maxSizeMm": { "type": "number", "default": 6000 },
-          "matchTolMm": { "type": "number", "default": 500 },
-          "dupTolMm": { "type": "number", "default": 100 },
-          "maxResults": { "type": "integer", "default": 200 }
+          "gapMm": {
+            "type": "number",
+            "default": 150
+          },
+          "minSizeMm": {
+            "type": "number",
+            "default": 600
+          },
+          "maxSizeMm": {
+            "type": "number",
+            "default": 6000
+          },
+          "matchTolMm": {
+            "type": "number",
+            "default": 500
+          },
+          "dupTolMm": {
+            "type": "number",
+            "default": 100
+          },
+          "maxResults": {
+            "type": "integer",
+            "default": 200
+          }
         },
         "required": [
           "viewId"
@@ -7231,6 +7410,70 @@
         },
         "required": [
           "elementIds",
+          "deltaMm"
+        ]
+      }
+    },
+    {
+      "name": "revit_move_model",
+      "method": "POST",
+      "route": "/model/move",
+      "summary": "整個模型平移（等同全選後移動），依附子元件由主體帶動，樓層／基準點不動；連結、匯入、地形預設不動；平面裁剪框與 3D 剖面框跟著移。apply=false 預檢。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_move_model",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "2026-11-24 新增（2437 北商場整體平移）",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "deltaMm": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "description": "位移 [dx, dy, dz]（mm，模型座標；dz 可省略）",
+            "minItems": 2,
+            "maxItems": 3
+          },
+          "includeLinks": {
+            "type": "boolean",
+            "default": false,
+            "description": "true＝Revit 連結也一起移"
+          },
+          "includeImports": {
+            "type": "boolean",
+            "default": false,
+            "description": "true＝CAD／3dm／點雲匯入也一起移"
+          },
+          "includeSite": {
+            "type": "boolean",
+            "default": false,
+            "description": "true＝地形、地界線也一起移"
+          },
+          "shiftViews": {
+            "type": "boolean",
+            "default": true,
+            "description": "true＝平面裁剪框、3D 剖面框、透視相機跟著平移"
+          },
+          "skipOwnedByOthers": {
+            "type": "boolean",
+            "default": false,
+            "description": "true＝被其他同事持有的元件略過不移"
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "description": "false＝預檢（不改模型），true＝執行"
+          }
+        },
+        "required": [
           "deltaMm"
         ]
       }
@@ -10369,6 +10612,443 @@
           "family"
         ]
       }
+    },
+    {
+      "name": "revit_view_color_scheme",
+      "method": "POST",
+      "route": "/views/color-scheme",
+      "summary": "設定視圖或視圖樣板的色彩計畫（房間／面積／空間）；預設預檢。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_view_color_scheme",
+      "tsCoverage": "covered",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "templateNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "視圖樣板名稱"
+          },
+          "viewNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "視圖名稱"
+          },
+          "viewIds": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "視圖 id"
+          },
+          "scheme": {
+            "type": "string",
+            "description": "色彩計畫名稱或 id；省略=無"
+          },
+          "category": {
+            "type": "string",
+            "description": "Rooms（預設）| Areas | MEPSpaces"
+          },
+          "list": {
+            "type": "boolean",
+            "description": "只列出可用色彩計畫"
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      }
+    },
+    {
+      "name": "revit_line_styles",
+      "method": "POST",
+      "route": "/standards/line-styles",
+      "summary": "線型式列出（list）或依名稱刪除（delete）；內建線型式拒絕刪除。",
+      "readOnly": false,
+      "destructive": true,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_line_styles",
+      "tsCoverage": "covered",
+      "notes": "apply=false 只預檢；delete 任一錯誤整批回滾。",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "list",
+              "delete"
+            ],
+            "default": "list"
+          },
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "contains": {
+            "type": "string"
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "shapeAuthority": "manifest"
+    },
+    {
+      "name": "revit_copy_standards",
+      "method": "POST",
+      "route": "/standards/copy",
+      "summary": "從另一個開著的檔複製視圖樣板、尺寸標註型式、定點高程型式、線型式、標籤類型（同名跳過）。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_copy_standards",
+      "tsCoverage": "covered",
+      "notes": "來源檔要開在同一個 Revit。apply=false 只預檢；任一錯誤整批回滾。",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string"
+          },
+          "kinds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "viewTemplates",
+                "dimensionTypes",
+                "spotTypes",
+                "lineStyles",
+                "tagTypes"
+              ]
+            }
+          },
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "contains": {
+            "type": "string"
+          },
+          "tagCategory": {
+            "type": "string"
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "required": [
+          "source",
+          "kinds"
+        ]
+      },
+      "shapeAuthority": "manifest"
+    },
+    {
+      "name": "revit_copy_between_documents",
+      "method": "POST",
+      "route": "/elements/copy-between",
+      "summary": "跨文件複製元件（同一個 Revit 內，相當於複製→貼上對齊至相同位置），內部座標或共用座標對齊，複製後自動校正位移。apply=false 預檢。",
+      "readOnly": false,
+      "destructive": false,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "sourceDocument": {
+            "type": "string",
+            "description": "來源文件名或路徑關鍵字"
+          },
+          "targetDocument": {
+            "type": "string",
+            "description": "目標文件名或路徑關鍵字"
+          },
+          "elementIds": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "來源文件的元件 id"
+          },
+          "alignment": {
+            "type": "string",
+            "enum": [
+              "internal",
+              "shared"
+            ],
+            "default": "internal",
+            "description": "對齊方式"
+          },
+          "offsetMm": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "description": "[dx,dy,dz] 額外位移 mm"
+          },
+          "autoCorrect": {
+            "type": "boolean",
+            "default": true,
+            "description": "外框與預期不符時整批移回預期位置"
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "description": "false＝預檢（不改模型），true＝執行"
+          }
+        },
+        "required": [
+          "sourceDocument",
+          "targetDocument",
+          "elementIds"
+        ]
+      },
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_copy_between_documents",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "2026-11-25 ExtraOpsHandler"
+    },
+    {
+      "name": "revit_edit_floor_boundary",
+      "method": "POST",
+      "route": "/floors/edit-boundary",
+      "summary": "就地改樓板草圖外框（編輯邊界），元件 id、類型、樓層、依附元件不變；不給 openings 時保留原開口。apply=false 預檢。",
+      "readOnly": false,
+      "destructive": false,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "document": {
+            "type": "string",
+            "description": "目標文件名或路徑關鍵字；省略＝作用中文件"
+          },
+          "floorId": {
+            "type": "integer"
+          },
+          "outer": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "description": "新外框點串 mm（內部座標）"
+          },
+          "openings": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 2,
+                "maxItems": 2
+              }
+            },
+            "description": "新開口；省略＝保留原開口"
+          },
+          "keepOpenings": {
+            "type": "boolean",
+            "default": true,
+            "description": "沒給 openings 時保留原開口"
+          },
+          "minSegmentMm": {
+            "type": "number",
+            "default": 2,
+            "description": "最短線段 mm"
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "description": "false＝預檢（不改模型），true＝執行"
+          }
+        },
+        "required": [
+          "floorId",
+          "outer"
+        ]
+      },
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_edit_floor_boundary",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "2026-11-25 ExtraOpsHandler"
+    },
+    {
+      "name": "revit_list_joined",
+      "method": "GET",
+      "route": "/geometry/joined",
+      "summary": "列出元件的接合對象與依附元件（唯讀）；刪除或移動遇到「無法保持接合元素」時用來查。",
+      "readOnly": true,
+      "destructive": false,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "document": {
+            "type": "string",
+            "description": "目標文件名或路徑關鍵字；省略＝作用中文件"
+          },
+          "ids": {
+            "type": "string",
+            "description": "元件 id，逗號分隔"
+          }
+        },
+        "required": [
+          "ids"
+        ]
+      },
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_list_joined",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "2026-11-25 ExtraOpsHandler"
+    },
+    {
+      "name": "revit_delete_elements_safe",
+      "method": "POST",
+      "route": "/elements/delete-safe",
+      "summary": "刪除元件前自動取消幾何接合，Revit 錯誤用預設解法處理（例如無法保持接合元素）；釘選與群組內元件略過。apply=false 預檢。",
+      "readOnly": false,
+      "destructive": true,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "document": {
+            "type": "string",
+            "description": "目標文件名或路徑關鍵字；省略＝作用中文件"
+          },
+          "elementIds": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "要刪除的元件 id"
+          },
+          "unjoin": {
+            "type": "boolean",
+            "default": true,
+            "description": "刪除前取消接合"
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "description": "false＝預檢（不改模型），true＝執行"
+          }
+        },
+        "required": [
+          "elementIds"
+        ]
+      },
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_delete_elements_safe",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "2026-11-25 ExtraOpsHandler"
+    },
+    {
+      "name": "revit_link_load",
+      "method": "POST",
+      "route": "/links/load",
+      "summary": "Revit 連結卸載／重新載入／從路徑重新載入；工作共用檔預設只為自己卸載。apply=false 回報目前狀態。",
+      "readOnly": false,
+      "destructive": false,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "document": {
+            "type": "string",
+            "description": "目標文件名或路徑關鍵字；省略＝作用中文件"
+          },
+          "link": {
+            "type": "string",
+            "description": "連結名稱關鍵字，或連結實體／類型 id"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "unload",
+              "reload",
+              "reloadFrom"
+            ],
+            "description": "動作"
+          },
+          "path": {
+            "type": "string",
+            "description": "reloadFrom 用的 .rvt 完整路徑"
+          },
+          "forAllUsers": {
+            "type": "boolean",
+            "default": false,
+            "description": "工作共用檔卸載時對所有人生效"
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "description": "false＝預檢（不改模型），true＝執行"
+          }
+        },
+        "required": [
+          "link",
+          "action"
+        ]
+      },
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_link_load",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "2026-11-25 ExtraOpsHandler"
     }
   ]
 }

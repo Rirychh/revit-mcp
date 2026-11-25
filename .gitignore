@@ -4,3 +4,7 @@ node_modules/
 .env
 *.bak-*
 dist.bak-*/
+
+# scratch
+scripts/_*
+tsc.log

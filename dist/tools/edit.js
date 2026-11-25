@@ -24,6 +24,24 @@ export function registerEditTools(server) {
     catch (e) {
         return err(e);
     } });
+    server.registerTool("revit_move_model", {
+        title: "Move whole model",
+        description: "整個模型平移（等同介面全選後移動）：deltaMm=[dx,dy,dz]（mm，模型座標）。\n一般元件、網格、參考平面、範圍框、剖面／立面標記、群組實例一起移；帷幕豎框／嵌板、樓梯梯段、扶手子元件、草圖、巢狀族群由主體帶動；樓層、專案基準點、測量點不動。\nRevit 連結、CAD／3dm 匯入、地形與地界線預設不動（includeLinks / includeImports / includeSite 打開才移）。\n平面視圖（沒套範圍框）的裁剪框、3D 剖面框、透視相機一起平移，圖紙上的視圖範圍不變。釘選元件在交易內暫時解除再釘回。\n工作共用時有元件被別人持有會停下並列出持有人（skipOwnedByOthers=true 改為略過）。\napply=false（預設）只預檢：列出各品類數量、跳過原因、視圖數；apply=true 單一交易，任何錯誤整批回滾，完成後在 Revit 按一次復原即可整批還原。\n相近：只移部分元件用 revit_move_elements；移動 Revit 連結用 revit_move_link。",
+        inputSchema: z.object({
+            "deltaMm": z.array(z.number()).min(2).max(3).describe("位移 [dx, dy, dz]（mm，模型座標；dz 可省略）"),
+            "includeLinks": z.boolean().describe("true＝Revit 連結也一起移").default(false),
+            "includeImports": z.boolean().describe("true＝CAD／3dm／點雲匯入也一起移").default(false),
+            "includeSite": z.boolean().describe("true＝地形、地界線也一起移").default(false),
+            "shiftViews": z.boolean().describe("true＝平面裁剪框、3D 剖面框、透視相機跟著平移").default(true),
+            "skipOwnedByOthers": z.boolean().describe("true＝被其他同事持有的元件略過不移（預設遇到就停下）").default(false),
+            "apply": z.boolean().describe("false＝預檢（不改模型），true＝執行").default(false),
+        }).strict(), annotations: W,
+    }, async (a) => { try {
+        return ok(await revitRequest("post", "/model/move", undefined, a, 15 * 60 * 1000));
+    }
+    catch (e) {
+        return err(e);
+    } });
     server.registerTool("revit_pin_elements", {
         title: "Pin / unpin elements",
         description: "釘選或解除釘選元件（模型元件、CAD 連結／匯入、Revit 連結、網格、樓層等）：pinned=false 解除釘選（預設），pinned=true 釘選。\n已經是目標狀態的元件會跳過並說明。apply=false（預設）只回傳會變更的元件；確認後 apply=true，單一交易，任何錯誤整批回滾。",

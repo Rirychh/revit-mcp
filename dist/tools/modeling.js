@@ -18,13 +18,14 @@ const call = (path) => async (a) => {
 export function registerModelingTools(server) {
     server.registerTool("revit_create_grids", {
         title: "Create grids",
-        description: `建立網格線（直線）。名稱已存在的會跳過。
+        description: `建立網格線：直線（start/end）或多段網格（points 折線，≥3 點，建成 MultiSegmentGrid，各段直線）。名稱已存在的會跳過。
 apply=false（預設）只預檢；apply=true 單一交易建立，任何錯誤整批回滾。
 Args:
-  - grids: [{ name?, start:[x,y], end:[x,y] }]（mm）
+  - grids: [{ name?, start:[x,y], end:[x,y] } 或 { name?, points:[[x,y],...] }]（mm）
   - apply: false = 預檢；true = 建立`,
         inputSchema: z.object({
-            grids: z.array(z.object({ name: z.string().optional(), start: Pt2, end: Pt2 }).strict()).min(1).max(300),
+            grids: z.array(z.object({ name: z.string().optional(), start: Pt2.optional(), end: Pt2.optional(), points: z.array(Pt2).min(2).max(200).optional().describe("折線頂點；≥3 點建成多段網格") }).strict()
+                .refine(g => (g.start && g.end) || (g.points && g.points.length >= 2), { message: "每條網格要給 start+end，或給 points" })).min(1).max(300),
             apply: z.boolean().default(false),
         }).strict(), annotations: W,
     }, call("/grids"));

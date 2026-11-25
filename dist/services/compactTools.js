@@ -66,6 +66,8 @@ export const RELATED = {
     revit_create_sweeps: "先建輪廓族用 revit_create_profile_family",
     revit_create_profile_family: "其他族用 revit_build_family",
     revit_build_family: "輪廓族用 revit_create_profile_family",
+    revit_rename_family: "族群內容用 revit_build_family",
+    revit_view_color_scheme: "依參數上色用 revit_color_by_parameter",
     revit_model_health: "只要數量統計（較快）用 revit_model_statistics；找拖慢原因用 revit_performance_report",
     revit_model_statistics: "完整健檢用 revit_model_health",
     revit_list_schedules: "讀內容用 revit_get_schedule_data；排序篩選用 revit_schedule_settings",

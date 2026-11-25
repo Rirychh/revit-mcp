@@ -33,8 +33,10 @@ import { registerBuildTools }    from "./tools/build.js";
 import { registerLinkedTools }   from "./tools/linked.js";
 import { registerSiteTools }     from "./tools/site.js";
 import { registerDocTools }      from "./tools/docs.js";
+import { registerExtraOpsTools } from "./tools/extraOps.js";
 import { installTargetGuard }    from "./services/targetGuard.js";
 import { installCompactTools }   from "./services/compactTools.js";
+import { registerStandardsTools } from "./tools/standards.js";
 import { installToolsets, finishToolsets, group } from "./services/toolsets.js";
 import { registerViewSettingsTools } from "./tools/viewSettings.js";
 import { registerQcTools }       from "./tools/qc.js";
@@ -84,6 +86,7 @@ group("core", () => {
   registerElementTools(server);
   registerViewTools(server);
   registerDocTools(server);
+  registerExtraOpsTools(server);
 });
 group("modeling", () => {
   registerBuildTools(server);
@@ -106,6 +109,7 @@ group("qc", () => {
   registerQcTools(server);
   registerAnalysisTools(server);
   registerProjectTools(server);
+  registerStandardsTools(server);
 });
 group("mep",    () => registerMepTools(server));
 group("site",   () => { registerSiteTools(server); registerLinkedTools(server); });
