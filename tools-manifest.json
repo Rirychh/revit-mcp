@@ -3,8 +3,8 @@
   "title": "Revit MCP tool manifest — single source of truth",
   "authority": "RevitHttpServer.Route() in RevitHttpServer.cs is the authoritative capability list. Every arm of that routing table has exactly one entry in tools[]. If you add a route, add an entry here in the same commit.",
   "naming": "Tool names follow the TypeScript MCP server (revit-mcp/src/tools/*.ts), because those are the names the user already calls from Claude Desktop. Where a route had no TS tool, a new name was coined in the same revit_<verb>_<noun> style.",
-  "routeArmCount": 178,
-  "toolCount": 184,
+  "routeArmCount": 187,
+  "toolCount": 193,
   "consumers": {
     "panel": "RevitMcpAddin Ai/RevitTools.cs — the Claude chat panel inside the Revit window. Loads this file as an embedded resource and generates its Anthropic tool definitions from it. Calls RevitHttpServer.Route() directly (in-process, via RevitApiExecutor/ExternalEvent) — it never goes over HTTP, so no token is involved.",
     "mcp": "revit-mcp/src/index.ts — the Node MCP server for Claude Desktop. Goes over authenticated HTTP. NOT yet generated from this manifest; see tsCoverage on each entry."
@@ -8258,6 +8258,34 @@
             "type": "boolean",
             "default": false,
             "description": "false＝預檢（不改模型），true＝執行"
+          },
+          "cutFillRgb": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "只設剖切填滿（實心）顏色 [r,g,b]，投影面不變"
+          },
+          "projectionLineRgb": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "投影線顏色 [r,g,b]"
+          },
+          "cutLineWeight": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 16,
+            "description": "剖切線寬 1–16"
+          },
+          "resetOverrides": {
+            "type": "boolean",
+            "description": "true＝以這次給的覆寫整組取代（沒給的項目會清掉）"
           }
         },
         "required": [
@@ -11049,6 +11077,650 @@
       "tsCoverage": "covered",
       "shapeAuthority": "manifest",
       "source": "2026-11-25 ExtraOpsHandler"
+    },
+    {
+      "name": "revit_cad_seat_rows",
+      "method": "POST",
+      "route": "/cad/seat-rows",
+      "summary": "依 DWG 快取的座椅矩形，產生簡化的「整排座椅」（每段一個家具品類 DirectShape），並回傳法規檢討用統計（座寬、排距、每段席數、超過 8/16/22/44 席的段數）。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_cad_seat_rows",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "v1.11.0（2026-11 地形／座椅／欄杆／樓板邊界）；independently implemented",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "cacheId": {
+            "type": "string",
+            "description": "revit_cad_extract 回傳的 cacheId（建議 layers 只取座椅圖層、chainLines=false）"
+          },
+          "layer": {
+            "type": "string",
+            "description": "座椅圖層關鍵字",
+            "default": "Seat"
+          },
+          "tag": {
+            "type": "string",
+            "description": "這批座椅的標籤（取代時用），例如 L1、L2",
+            "default": "seats"
+          },
+          "angleTolDeg": {
+            "type": "number",
+            "default": 2
+          },
+          "rowTolMm": {
+            "type": "number",
+            "default": 250
+          },
+          "splitGapMm": {
+            "type": "number",
+            "default": 1000
+          },
+          "depthMm": {
+            "type": "number",
+            "description": "座椅方塊深",
+            "default": 450
+          },
+          "heightMm": {
+            "type": "number",
+            "description": "座椅方塊高",
+            "default": 450
+          },
+          "view3dId": {
+            "type": "integer",
+            "description": "往下打樓板用的 3D 視圖（不要有樣板、剖面框）"
+          },
+          "rayFromMm": {
+            "type": "number",
+            "description": "往下打的起點高程 mm（預設 樓層＋10000）"
+          },
+          "minZmm": {
+            "type": "number",
+            "description": "低於這個高程的樓板面不算"
+          },
+          "snapToTread": {
+            "type": "boolean",
+            "description": "往下打模式：沿前後方向取樣看台頂面，把整排移到最近一級踏面的中心（大片平地不移）"
+          },
+          "snapRangeMm": {
+            "type": "number",
+            "description": "snapToTread 前後取樣範圍 mm（預設 900）"
+          },
+          "rayFirst": {
+            "type": "boolean",
+            "description": "搭配 stepBaseZmm：先往下打實際看台，打不到的排才用階梯高度，makeTiers 只替這些排建踏面"
+          },
+          "stepBaseZmm": {
+            "type": "number",
+            "description": "階梯看台第 0 排高程 mm（給了就不往下打）"
+          },
+          "riserMm": {
+            "type": "number",
+            "description": "階梯級高 mm",
+            "default": 350
+          },
+          "rowPitchMm": {
+            "type": "number",
+            "description": "排距 mm（換算排序用）",
+            "default": 865
+          },
+          "stackGapMm": {
+            "type": "number",
+            "description": "超過這個前後距離視為不同看台",
+            "default": 6000
+          },
+          "fieldCenter": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "球場中心 [x,y] mm（判定前排）"
+          },
+          "makeTiers": {
+            "type": "boolean",
+            "description": "同時建踏面樓板",
+            "default": false
+          },
+          "tierFloorType": {
+            "type": "string",
+            "description": "踏面樓板類型"
+          },
+          "tierDepthMm": {
+            "type": "number",
+            "description": "踏面深 mm",
+            "default": 865
+          },
+          "replace": {
+            "type": "boolean",
+            "default": true
+          },
+          "apply": {
+            "type": "boolean",
+            "description": "false＝預檢，true＝執行",
+            "default": false
+          }
+        },
+        "required": [
+          "cacheId"
+        ]
+      }
+    },
+    {
+      "name": "revit_seat_fill",
+      "method": "POST",
+      "route": "/seats/fill",
+      "summary": "依模型看台的踏面補滿整排座椅：以現有 SEATROW 座椅（revit_cad_seat_rows 產生）為種子分區塊，沿前後方向往下打看台構件偵測每一級踏面；每座看台第一級、最後一級當走道不放，其餘每級放一排（左右範圍取最近的種子排，往後延伸可補到沒有 CAD 座椅的上層看台）。apply=true 會刪除所有 SEATROW 座椅後重建。apply=false（預設）只預檢。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_seat_fill",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "v1.11.0（2026-11 地形／座椅／欄杆／樓板邊界）；independently implemented",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "view3dId": {
+            "type": "integer",
+            "description": "打點用 3D 視圖（不要有樣板、剖面框）"
+          },
+          "standIds": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "看台構件 id；省略＝所有內建族群樓板（排除草皮）"
+          },
+          "fieldCenter": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "球場中心 [x,y] mm；省略＝座椅中心"
+          },
+          "stepMm": {
+            "type": "number",
+            "description": "前後取樣間距 mm（預設 150）"
+          },
+          "extendFrontMm": {
+            "type": "number",
+            "description": "第一排之前多打多遠（預設 3000）"
+          },
+          "extendBackMm": {
+            "type": "number",
+            "description": "最後一排之後多打多遠（預設 25000，補上層看台用）"
+          },
+          "minTreadMm": {
+            "type": "number",
+            "description": "踏面最小深度（預設 500）"
+          },
+          "maxTreadMm": {
+            "type": "number",
+            "description": "超過視為平台、分隔看台（預設 3000）"
+          },
+          "maxRiseMm": {
+            "type": "number",
+            "description": "級高上限，超過視為另一座看台（預設 700）"
+          },
+          "tag": {
+            "type": "string",
+            "description": "新座椅標籤（預設 FILL）"
+          },
+          "apply": {
+            "type": "boolean",
+            "description": "false＝預檢，true＝執行",
+            "default": false
+          }
+        },
+        "required": [
+          "view3dId"
+        ]
+      }
+    },
+    {
+      "name": "revit_seat_restyle",
+      "method": "POST",
+      "route": "/seats/restyle",
+      "summary": "把現有整排座椅（SEATROW）換成「座椅斷面沿整排掃掠」的形狀，位置與排數不動：預設斷面＝椅腳、椅面（高 400～450、深 450）、略後傾的椅背（高 820），椅背朝外、面向球場。profile 可自訂 [[u,v],...] mm（u＝往後、v＝往上）。apply=false（預設）只預檢。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_seat_restyle",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "v1.11.0（2026-11 地形／座椅／欄杆／樓板邊界）；independently implemented",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "profile": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "description": "自訂斷面 [[u,v],...] mm"
+          },
+          "seatPitchMm": {
+            "type": "number",
+            "description": "逐席間距 mm（0＝整排連續，預設 0）"
+          },
+          "seatWidthMm": {
+            "type": "number",
+            "description": "逐席時每張寬 mm（預設 450）"
+          },
+          "alignFrontView3dId": {
+            "type": "integer",
+            "description": "給 3D 視圖 id：座椅前緣對齊踏面前緣（射線找落差）；不給＝斷面置中於中心線"
+          },
+          "frontInsetMm": {
+            "type": "number",
+            "description": "前緣內縮 mm（預設 0）"
+          },
+          "maxNoseMm": {
+            "type": "number",
+            "description": "從中心線往前找前緣的最遠距離 mm（預設 700；超過＝深踏面後排，維持置中）"
+          },
+          "pruneOffTread": {
+            "type": "boolean",
+            "description": "逐席檢查椅子底下是否為踏面（需 alignFrontView3dId），不在踏面上的刪掉、整排都不在就刪整排；apply=false 只回報數量"
+          },
+          "fieldCenter": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "球場中心 [x,y] mm；省略＝座椅中心"
+          },
+          "apply": {
+            "type": "boolean",
+            "description": "false＝預檢，true＝執行",
+            "default": false
+          }
+        }
+      }
+    },
+    {
+      "name": "revit_railing_balusters",
+      "method": "POST",
+      "route": "/railings/balusters",
+      "summary": "讀取／修改欄杆類型的「欄杆柱放置」（主要圖樣、對正、超出長度填滿、各欄杆柱底頂偏移與間距、起點／轉角／終點柱）。給 newTypeName 會先複製類型再改，railingIds 會換成該類型。apply=false（預設）只回報目前設定。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_railing_balusters",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "v1.11.0（2026-11 地形／座椅／欄杆／樓板邊界）；independently implemented",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "description": "欄杆類型名稱或 id"
+          },
+          "newTypeName": {
+            "type": "string",
+            "description": "複製成新類型再改（已存在就直接用）"
+          },
+          "justification": {
+            "type": "string",
+            "enum": [
+              "beginning",
+              "center",
+              "end",
+              "spread"
+            ],
+            "description": "主要圖樣對正；spread＝展開圖樣以符合"
+          },
+          "excessFill": {
+            "type": "string",
+            "enum": [
+              "none"
+            ],
+            "description": "超出長度填滿"
+          },
+          "balusters": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "index": {
+                  "type": "integer"
+                },
+                "baseOffsetMm": {
+                  "type": "number"
+                },
+                "topOffsetMm": {
+                  "type": "number"
+                },
+                "distanceMm": {
+                  "type": "number"
+                },
+                "offsetMm": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "index"
+              ],
+              "additionalProperties": false
+            },
+            "description": "修改主要圖樣第 index 支欄杆柱"
+          },
+          "cornerPost": {
+            "type": "string",
+            "enum": [
+              "none"
+            ],
+            "description": "轉角柱改為無"
+          },
+          "railingIds": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "換成（新）類型的欄杆"
+          },
+          "apply": {
+            "type": "boolean",
+            "description": "false＝只讀，true＝執行",
+            "default": false
+          }
+        },
+        "required": [
+          "type"
+        ]
+      }
+    },
+    {
+      "name": "revit_get_property_lines",
+      "method": "GET",
+      "route": "/site/property-lines",
+      "summary": "Read every native Revit property line (地界線) in the active model: its curves in order, arcs tessellated to maxSegMm, plus one chained point list (chain) and whether it closes.",
+      "readOnly": true,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_get_property_lines",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "v1.11.0（2026-11 地形／座椅／欄杆／樓板邊界）；independently implemented",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "maxSegMm": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Max chord length when tessellating arcs (default 2000)"
+          }
+        }
+      }
+    },
+    {
+      "name": "revit_get_floor_boundaries",
+      "method": "GET",
+      "route": "/floors/boundary",
+      "summary": "Read the sketch boundary loops of floors, by ids and/or levelName (max 500 floors).",
+      "readOnly": true,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_get_floor_boundaries",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "v1.11.0（2026-11 地形／座椅／欄杆／樓板邊界）；independently implemented",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Floor element ids"
+          },
+          "levelName": {
+            "type": "string",
+            "description": "Only floors on this level"
+          },
+          "maxSegMm": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Max chord length for arcs (default 2000)"
+          }
+        }
+      }
+    },
+    {
+      "name": "revit_create_toposolid",
+      "method": "POST",
+      "route": "/site/toposolid",
+      "summary": "Create a Toposolid (地形實體, Revit 2024+) — use this for site / ground, not revit_create_floors.",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_create_toposolid",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "v1.11.0（2026-11 地形／座椅／欄杆／樓板邊界）；independently implemented",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "levelName": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Level to host the toposolid"
+          },
+          "outer": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 2,
+              "maxItems": 3
+            },
+            "minItems": 3,
+            "description": "Outer boundary [[x,y],...] mm"
+          },
+          "openings": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 2,
+                "maxItems": 3
+              },
+              "minItems": 3
+            },
+            "description": "Inner loops to cut out"
+          },
+          "fromPropertyLine": {
+            "type": "boolean",
+            "default": false,
+            "description": "Use the model's property line as the outer boundary"
+          },
+          "typeName": {
+            "type": "string",
+            "description": "ToposolidType name (or part of it); omit = first available"
+          },
+          "heightOffsetMm": {
+            "type": "number",
+            "default": 0,
+            "description": "Height offset from level, mm"
+          },
+          "cutByIds": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Elements that should cut the toposolid (Cut Geometry)"
+          },
+          "minSegmentMm": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "default": 2,
+            "description": "Drop edges shorter than this"
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "description": "false = preflight, true = create"
+          }
+        },
+        "required": [
+          "levelName"
+        ]
+      }
+    },
+    {
+      "name": "revit_edit_toposolid",
+      "method": "POST",
+      "route": "/site/toposolid/edit",
+      "summary": "Edit an existing Toposolid (地形實體): add elevation points (形狀編輯) and/or make elements cut it (切割幾何).",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_edit_toposolid",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "v1.11.0（2026-11 地形／座椅／欄杆／樓板邊界）；independently implemented",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "Toposolid element id"
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 3,
+              "maxItems": 3
+            },
+            "description": "[[x,y,z],...] mm, z relative to level"
+          },
+          "resetShape": {
+            "type": "boolean",
+            "default": false
+          },
+          "cutByIds": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "revit_toposolid_type",
+      "method": "POST",
+      "route": "/site/toposolid/type",
+      "summary": "Duplicate a ToposolidType (地形實體類型), set its total thickness and mark the thickest core layer as Variable (可變) so the bottom stays flat while the top follows shape points. Optionally assign the new type to toposolids.",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_toposolid_type",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "v1.11.0（2026-11 地形／座椅／欄杆／樓板邊界）；independently implemented",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "sourceType": {
+            "type": "string",
+            "description": "Source ToposolidType name; omit = first"
+          },
+          "newName": {
+            "type": "string",
+            "description": "New type name; reused if it exists"
+          },
+          "thicknessMm": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Total thickness mm"
+          },
+          "variable": {
+            "type": "boolean",
+            "default": true
+          },
+          "assignToIds": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Toposolid ids to switch to the new type"
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      }
     }
   ]
 }
