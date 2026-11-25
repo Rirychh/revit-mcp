@@ -96,7 +96,8 @@ for (const [name, d] of declared) {
   if (d.readOnly === false) want.add("document");
   const got = new Set(Object.keys(t.inputSchema?.properties ?? {}));
   for (const p of want) if (!got.has(p)) shapeWrong.push(`${name}: 少了參數 ${p}`);
-  for (const p of got) if (!want.has(p)) shapeWrong.push(`${name}: 多了參數 ${p}`);
+  // 唯讀工具可以帶 document 指定目標檔（INSTRUCTIONS：查詢工具也一律帶 document），不算多出
+  for (const p of got) if (!want.has(p) && !(p === "document" && d.readOnly !== false)) shapeWrong.push(`${name}: 多了參數 ${p}`);
 
   // 必填欄位
   const allow = INTENTIONAL[name]?.requiredExtra ?? [];
