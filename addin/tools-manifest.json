@@ -3371,6 +3371,76 @@
       }
     },
     {
+      "name": "revit_edit_property_line",
+      "method": "POST",
+      "route": "/site/property-line/edit",
+      "summary": "編輯原生地界線的草圖（SketchEditScope）：inspect 列出草圖曲線；replace 刪指定曲線、加直線或三點弧；apply=false 只預檢。",
+      "readOnly": false,
+      "destructive": true,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_edit_property_line",
+      "tsCoverage": "covered",
+      "notes": "只適用草圖式地界線；結果不封閉時拒絕執行。",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "propertyLineId": {
+            "type": "integer"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "inspect",
+              "replace"
+            ]
+          },
+          "removeCurveIds": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "add": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "start": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  }
+                },
+                "end": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  }
+                },
+                "mid": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  }
+                }
+              },
+              "required": [
+                "start",
+                "end"
+              ]
+            }
+          },
+          "apply": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
       "name": "revit_link_cad",
       "method": "POST",
       "route": "/links/cad",

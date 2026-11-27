@@ -435,6 +435,7 @@ namespace RevitMcpAddin
 
                 // ── 地界線（替代元素：模型線＋群組）─────────────
                 "/site/property-line" when method == "POST" => new PropertyLineAltHandler(doc).Create(body),
+                "/site/property-line/edit" when method == "POST" => new PropertyLineEditHandler(doc).Edit(body),
                 "/links/cad"             when method == "POST" => new SiteSimplifyHandler(uiApp).LinkCad(body),
                 "/mass/boxes"            when method == "POST" => new MassBoxHandler(uiApp).Boxes(body),
                 "/site/simplify"         when method == "POST" => new SiteSimplifyHandler(uiApp).Simplify(body),

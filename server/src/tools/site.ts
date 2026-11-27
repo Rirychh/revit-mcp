@@ -197,4 +197,27 @@ Args:
     }).strict(),
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
   }, async (a) => { try { return ok(await revitRequest<Any>("post", "/lines/draw", undefined, a, LONG)); } catch (e) { return errOut(e); } });
+
+  // ── revit_edit_property_line ───────────────────────────────────────────
+  server.registerTool("revit_edit_property_line", {
+    title: "Edit native Property Line sketch",
+    description: `Edit a native Revit property line (地界線) through its sketch (SketchEditScope), keeping the native element, its tags and area.
+mode=inspect: list the sketch curves with their curveId, loop, kind, start/end (and mid/radius for arcs) in mm internal coordinates, and whether Revit allows sketch editing (sketchEditingSupported).
+mode=replace: delete removeCurveIds and add new segments; each add item {start:[x,y], end:[x,y], mid?:[x,y]} in mm, mid makes a 3-point arc.
+apply=false (default) only checks: the ids belong to the sketch, segments can be built, and the result closes (openEnds lists dangling ends). apply=true runs it as one sketch edit; it refuses when the result is open.
+Workshared models: the property line must be editable by you. Only sketched property lines work, not table-based ones.`,
+    inputSchema: z.object({
+      document: docArg,
+      propertyLineId: z.number().int().optional().describe("Needed only when the model has more than one property line"),
+      mode: z.enum(["inspect", "replace"]).default("inspect"),
+      removeCurveIds: z.array(z.number().int()).optional().describe("Sketch curve ids to delete (from mode=inspect)"),
+      add: z.array(z.object({
+        start: z.array(z.number()).length(2),
+        end:   z.array(z.number()).length(2),
+        mid:   z.array(z.number()).length(2).optional().describe("A point on the arc; omit for a straight line"),
+      }).strict()).optional(),
+      apply: z.boolean().default(false).describe("false = check only, true = edit"),
+    }).strict(),
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+  }, async (a) => { try { return ok(await revitRequest<Any>("post", "/site/property-line/edit", undefined, a, LONG)); } catch (e) { return errOut(e); } });
 }
