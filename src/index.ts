@@ -28,6 +28,7 @@ import { registerExportTools }   from "./tools/export.js";
 import { registerInstanceTools } from "./tools/instances.js";
 import { registerAnnotationTools } from "./tools/annotations.js";
 import { registerFamilyTools }   from "./tools/families.js";
+import { registerFamilyEditTools } from "./tools/familyEdit.js";
 import { registerSheetTools }    from "./tools/sheets.js";
 import { registerBuildTools }    from "./tools/build.js";
 import { registerLinkedTools }   from "./tools/linked.js";
@@ -69,7 +70,7 @@ const INSTRUCTIONS = [
 ].join("\n");
 
 const server = new McpServer(
-  { name: "revit-mcp-server", version: "1.11.2" },
+  { name: "revit-mcp-server", version: "1.11.3" },
   { instructions: INSTRUCTIONS },
 );
 
@@ -91,6 +92,7 @@ group("core", () => {
 group("modeling", () => {
   registerBuildTools(server);
   registerFamilyTools(server);
+  registerFamilyEditTools(server);
   registerMaterialTools(server);
   registerModelingTools(server);
   registerEditTools(server);

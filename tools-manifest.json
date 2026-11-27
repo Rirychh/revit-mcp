@@ -3546,6 +3546,76 @@
       }
     },
     {
+      "name": "revit_edit_property_line",
+      "method": "POST",
+      "route": "/site/property-line/edit",
+      "summary": "編輯原生地界線的草圖（SketchEditScope）：inspect 列出草圖曲線；replace 刪指定曲線、加直線或三點弧；apply=false 只預檢。",
+      "readOnly": false,
+      "destructive": true,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_edit_property_line",
+      "tsCoverage": "covered",
+      "notes": "只適用草圖式地界線；結果不封閉時拒絕執行。",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "propertyLineId": {
+            "type": "integer"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "inspect",
+              "replace"
+            ]
+          },
+          "removeCurveIds": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "add": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "start": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  }
+                },
+                "end": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  }
+                },
+                "mid": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  }
+                }
+              },
+              "required": [
+                "start",
+                "end"
+              ]
+            }
+          },
+          "apply": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
       "name": "revit_link_cad",
       "method": "POST",
       "route": "/links/cad",
@@ -3724,6 +3794,66 @@
         "required": [
           "boxes"
         ]
+      }
+    },
+    {
+      "name": "revit_import_mass",
+      "method": "POST",
+      "route": "/mass/import",
+      "summary": "由 3D 檔（.3dm、.sat、.skp、.dwg/.dxf）建立專案內量體：以公制量體樣板新建概念量體族群、原點對原點匯入、載入並在專案原點放一個實例。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_import_mass",
+      "tsCoverage": "covered",
+      "notes": ".3dm 需 Revit 2024 以上。familyName 預設為檔名，同名族群會重新載入；replaceIds 為同時刪除的舊量體實例。",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Full path of the .3dm/.sat/.skp/.dwg file"
+          },
+          "familyName": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string",
+            "enum": [
+              "mm",
+              "cm",
+              "m",
+              "ft",
+              "in",
+              "default"
+            ],
+            "default": "mm"
+          },
+          "replaceIds": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Old mass instance ids to delete after placing the new one"
+          },
+          "templatePath": {
+            "type": "string",
+            "description": "Mass family template (.rft); default: Metric Mass.rft of this Revit"
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "description": "false（預設）＝只預檢，回報請求內容與檢查結果，模型不變；true＝執行"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "additionalProperties": false
       }
     },
     {
@@ -6436,6 +6566,159 @@
             "default": false
           }
         }
+      }
+    },
+    {
+      "name": "revit_edit_family",
+      "method": "POST",
+      "route": "/families/edit",
+      "summary": "修改專案中既有的可載入族群再載回：刪幾何、改擠出起訖、把起訖／可見性綁到族群參數、新增族群參數；只帶 name 時只列出內容。",
+      "readOnly": false,
+      "destructive": true,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_edit_family",
+      "tsCoverage": "covered",
+      "notes": "只帶 name 為唯讀列出，不修改。",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "作用中專案裡的族名（完全相符）"
+          },
+          "addParams": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "yesno",
+                    "length",
+                    "integer",
+                    "number",
+                    "text"
+                  ],
+                  "default": "length"
+                },
+                "instance": {
+                  "type": "boolean",
+                  "default": false
+                },
+                "value": {
+                  "type": "string",
+                  "description": "寫進族群內每個類型；長度 mm，yesno 用 1/0"
+                },
+                "formula": {
+                  "type": "string"
+                },
+                "group": {
+                  "type": "string",
+                  "enum": [
+                    "geometry",
+                    "materials",
+                    "constraints",
+                    "visibility",
+                    "general",
+                    "graphics",
+                    "identity"
+                  ],
+                  "default": "geometry"
+                }
+              },
+              "required": [
+                "name"
+              ],
+              "additionalProperties": false
+            },
+            "description": "新增族群參數；已存在同名參數時只更新 value／formula"
+          },
+          "delete": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "要刪的族內元件 id"
+          },
+          "setExtents": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "integer"
+                },
+                "start": {
+                  "type": "number"
+                },
+                "end": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "id"
+              ],
+              "additionalProperties": false
+            },
+            "description": "改擠出／混成的起訖（mm，相對草圖平面）；已綁參數的那一端要改參數值"
+          },
+          "bind": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "integer"
+                },
+                "prop": {
+                  "type": "string",
+                  "enum": [
+                    "start",
+                    "end",
+                    "visible"
+                  ]
+                },
+                "param": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "族群參數名；null＝解除綁定"
+                }
+              },
+              "required": [
+                "id",
+                "prop"
+              ],
+              "additionalProperties": false
+            },
+            "description": "把幾何的 start／end／visible 綁到族群參數；param 給 null 解除"
+          },
+          "backup": {
+            "type": "boolean",
+            "default": true,
+            "description": "apply 前先另存修改前的族群（預設 true）"
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "description": "false＝試做後丟棄，true＝載回專案"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
       }
     },
     {

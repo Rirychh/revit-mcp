@@ -1,6 +1,6 @@
 {
   "name": "revit-mcp-server",
-  "version": "1.11.2",
+  "version": "1.11.3",
   "description": "MCP Server for Autodesk Revit integration — lets Claude query and control Revit models",
   "type": "module",
   "main": "dist/index.js",

@@ -32,7 +32,7 @@ const elementSchema = z.object({
     start: z.number().optional().describe("extrusion: start along normal from the sketch plane, mm (default 0)"),
     end: z.number().optional().describe("extrusion: end along normal from the sketch plane, mm (default 100)"),
     material: z.string().optional().describe("extrusion: material name (created in the family if missing; color sets its shading)"),
-    align: z.array(z.string()).optional().describe("extrusion: reference planes to align + lock (faces lying on them)"),
+    align: z.array(z.string()).optional().describe("extrusion: faces lying on these reference planes get aligned + locked; line: each segment is aligned + locked to the listed plane it lies on (parametric profiles)"),
     startParam: z.string().optional().describe("extrusion: length parameter driving the extrusion start"),
     endParam: z.string().optional().describe("extrusion: length parameter driving the extrusion end"),
     materialParam: z.string().optional().describe("extrusion: material parameter driving its material"),
@@ -100,14 +100,14 @@ Element kinds:
   - filledRegion  : solid-colour region from loops or rects (extra loops = holes)
   - maskingRegion : white masking region (hides what is behind the family in the project)
   - glyph         : text converted to filled-region outlines, scales with the view (good for codes like A/B/C)
-  - line          : detail lines
+  - line          : detail lines; with align: [plane names] each segment locks to the plane it lies on, so labelled dimensions flex it (parametric profile families: use template "公制輪廓.rft" / "Metric Profile.rft")
   - nested        : place a nested family (listed in nestedFamilies); typeParam links its type to a familyType parameter; paramMap links its instance parameters to host parameters
   - label         : copy a label from an existing family (source / sourceProjectFamily), rename its parameter (param) — use revit_scan_family_labels first to find a usable label (bound to a family parameter, not a built-in one). Labels only live in annotation families (use template "Metric Generic Annotation.rft").
   - extrusion     : solid 3D extrusion (needs a model template, e.g. "公制一般模型.rft" / "Metric Generic Model.rft" or 公制家具.rft). Profile = loops/rects as (u,v) on plane XY/XZ/YZ, extruded from start to end along the plane normal; optional material + color.
 
 Visibility: set visibleParam to a yes/no parameter name. Formula parameters (e.g. 單格 = not(四格)) are applied last.
 
-Parametric (sizes that flex): define referencePlanes (axis x/y, at mm), dimensions between planes (label = a length parameter, or lock = fixed), then give each extrusion align: [plane names] for the faces lying on those planes, and startParam/endParam for heights. Formulas are applied before labels, so derived params (e.g. 半寬 = 寬度 / 2) can drive planes.
+Parametric (sizes that flex): define referencePlanes (axis x/y, at mm), dimensions between planes (label = a length parameter, or lock = fixed), then give each extrusion (or line) align: [plane names] for the faces / segments lying on those planes, and startParam/endParam for heights. Formulas are applied before labels, so derived params (e.g. 半寬 = 寬度 / 2) can drive planes.
 Types: types: [{name, values:{param: value}}] creates several types (e.g. TV sizes); every type is regenerated and its overall bounding box returned in typeChecks, so a broken constraint fails the whole build instead of saving a bad family.
 category: family category, e.g. Furniture / GenericModel / SpecialityEquipment.
 Typical workflow for a code box: build one small family per code with a glyph, then build the host family that nests them and exposes familyType parameters.
@@ -150,7 +150,7 @@ Args:
             if (r.typeChecks?.length) {
                 lines.push("", "Type check (overall bbox, mm):");
                 for (const t of r.typeChecks)
-                    lines.push(`- ${t.name}: ${t.size.join(" × ")}  (min ${t.min.join(", ")} / max ${t.max.join(", ")})`);
+                    lines.push(`- ${t.name}: ${t.size.join(" × ")}  (min ${t.min.join(", ")} / max ${t.max.join(", ")})${t.openEnds != null ? ` · open line ends ${t.openEnds}` : ""}`);
             }
             if (r.warnings?.length)
                 lines.push("", "Warnings:", ...r.warnings.map((w) => `- ${w}`));

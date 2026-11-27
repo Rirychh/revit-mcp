@@ -118,5 +118,29 @@ apply=false (default) reports the current state.`,
             return err(e);
         }
     });
+    server.registerTool("revit_import_mass", {
+        title: "Import CAD/3D File as Mass",
+        description: `Create an in-project mass from a 3D file (.3dm, .sat, .skp, .dwg/.dxf): a new conceptual-mass family is made from the Metric Mass template, the file is imported into it origin-to-origin, the family is loaded and one instance is placed at the project origin.
+Use it to bring a Rhino surface model in as a mass so curtain systems / walls / roofs by face can be built on it. .3dm needs Revit 2024+.
+familyName defaults to the file name; if a family of that name exists it is reloaded (overwritten). replaceIds: old mass instances to delete in the same step.
+apply=false (default) previews the file size, template and what would be replaced. Large files can take minutes.`,
+        inputSchema: z.object({
+            document: docArg,
+            path: z.string().describe("Full path of the .3dm/.sat/.skp/.dwg file"),
+            familyName: z.string().optional(),
+            unit: z.enum(["mm", "cm", "m", "ft", "in", "default"]).default("mm"),
+            replaceIds: z.array(z.number().int()).optional().describe("Old mass instance ids to delete after placing the new one"),
+            templatePath: z.string().optional().describe("Mass family template (.rft); default: Metric Mass.rft of this Revit"),
+            apply: applyArg,
+        }).strict(),
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    }, async (a) => {
+        try {
+            return txt(await revitRequest("post", "/mass/import", undefined, a, 1_800_000));
+        }
+        catch (e) {
+            return err(e);
+        }
+    });
 }
 //# sourceMappingURL=extraOps.js.map
