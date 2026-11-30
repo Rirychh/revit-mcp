@@ -3,6 +3,8 @@ export interface ApiResponse<T> {
   success: boolean;
   data?:   T;
   error?:  string;
+  /** 會改模型的請求：add-in 回報新增／修改／刪除的元件（Handlers/ChangeTracker.cs） */
+  changes?: unknown;
 }
 
 // ── 元件 ─────────────────────────────────────────────────────────────────────

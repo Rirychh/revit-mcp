@@ -51,6 +51,8 @@ import { registerViewAnnotTools } from "./tools/viewAnnot.js";
 import { registerProjectTools } from "./tools/project.js";
 import { registerStairsSweepTools } from "./tools/stairsSweep.js";
 import { registerTypesAreasTools } from "./tools/typesAreas.js";
+import { registerPipelineTools } from "./tools/pipeline.js";
+import { installAuditContext } from "./services/audit.js";
 const INSTRUCTIONS = [
     "操作開著的 Autodesk Revit 模型。",
     "單位：長度一律 mm（座標也是 mm，模型座標或視圖平面 uv），面積 m²、體積 m³。",
@@ -64,9 +66,12 @@ const INSTRUCTIONS = [
     "刪除、清除、關檔、同步中央這類動作執行前先跟使用者確認。",
     "工具分組載入：找不到需要的 revit_* 工具時，用 revit_toolsets 看分組並開啟對應的組。",
     "回報「仍在執行」或逾時的修改不要重送；先用查詢工具確認模型狀態。",
+    "需要連續好幾個會改模型的呼叫（例如建好再標註、建好再設參數）時，用 revit_run_pipeline 串成一次：先 apply=false 預檢，確認後 apply=true；整組在 Revit 復原清單只占一筆。",
     "新建族（build_family、輪廓族、量體）若有 %LOCALAPPDATA%\\revit-mcp\\naming.json，會自動補上設定的前綴；最終名稱以回傳結果為準。",
 ].join("\n");
 const server = new McpServer({ name: "revit-mcp-server", version: "1.11.3" }, { instructions: INSTRUCTIONS });
+// 最內層：工具執行期間記下工具名稱，供寫入稽核紀錄使用（services/audit.ts）
+installAuditContext(server);
 // 必須在註冊工具前：會改模型的工具一律加 document 參數與多 Revit 防呆
 installTargetGuard(server);
 // 在 targetGuard 外層：先整理描述（Args 搬進參數說明、加相近工具），再交給 targetGuard
@@ -79,6 +84,7 @@ group("core", () => {
     registerViewTools(server);
     registerDocTools(server);
     registerExtraOpsTools(server);
+    registerPipelineTools(server);
 });
 group("modeling", () => {
     registerBuildTools(server);

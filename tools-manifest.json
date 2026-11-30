@@ -3,8 +3,8 @@
   "title": "Revit MCP tool manifest — single source of truth",
   "authority": "RevitHttpServer.Route() in RevitHttpServer.cs is the authoritative capability list. Every arm of that routing table has exactly one entry in tools[]. If you add a route, add an entry here in the same commit.",
   "naming": "Tool names follow the TypeScript MCP server (revit-mcp/src/tools/*.ts), because those are the names the user already calls from Claude Desktop. Where a route had no TS tool, a new name was coined in the same revit_<verb>_<noun> style.",
-  "routeArmCount": 187,
-  "toolCount": 193,
+  "routeArmCount": 188,
+  "toolCount": 197,
   "consumers": {
     "panel": "RevitMcpAddin Ai/RevitTools.cs — the Claude chat panel inside the Revit window. Loads this file as an embedded resource and generates its Anthropic tool definitions from it. Calls RevitHttpServer.Route() directly (in-process, via RevitApiExecutor/ExternalEvent) — it never goes over HTTP, so no token is involved.",
     "mcp": "revit-mcp/src/index.ts — the Node MCP server for Claude Desktop. Goes over authenticated HTTP. NOT yet generated from this manifest; see tsCoverage on each entry."
@@ -12003,6 +12003,61 @@
             "default": false
           }
         }
+      }
+    },
+    {
+      "name": "revit_run_pipeline",
+      "method": "POST",
+      "route": "/pipeline",
+      "summary": "把多支工具串成一次操作，包在同一個交易群組：全部成功才保留，Revit 復原清單只多一筆（一次 Ctrl+Z 全部還原）；任一步失敗整組回滾。步驟可用 \"{{stepN.路徑}}\" 引用前面步驟的回傳結果（例如新建元件的 id）。",
+      "readOnly": false,
+      "destructive": true,
+      "exposedTo": [
+        "mcp",
+        "panel"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_run_pipeline",
+      "tsCoverage": "covered",
+      "notes": "apply=false（預設）會把每一步真的做一次再整組回滾，回報等同正式執行但模型不變。各步驟自己的 apply／dryRun 會被統一設定，不用填。開關檔、同步中央、族群編輯器、匯出不能放進串接。args 的欄位名稱依各工具在本 manifest 的 input_schema。",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "steps": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 50,
+            "description": "依序執行的步驟",
+            "items": {
+              "type": "object",
+              "properties": {
+                "tool": {
+                  "type": "string",
+                  "description": "工具名稱，例如 revit_create_walls"
+                },
+                "args": {
+                  "type": "object",
+                  "description": "該工具的參數；值為 \"{{stepN}}\" 或 \"{{stepN.ids}}\" 的字串會換成第 N 步的回傳資料"
+                }
+              },
+              "required": [
+                "tool"
+              ]
+            }
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "description": "false＝整組預檢後回滾；true＝全部成功才保留"
+          },
+          "label": {
+            "type": "string",
+            "description": "Revit 復原清單上顯示的名稱"
+          }
+        },
+        "required": [
+          "steps"
+        ]
       }
     }
   ]

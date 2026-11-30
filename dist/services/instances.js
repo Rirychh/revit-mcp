@@ -164,7 +164,10 @@ export async function resolvePort() {
         return live[0].port;
     }
     throw new Error(`偵測到 ${found.length} 個 Revit 實例，請先用 revit_use_instance 指定目標再重試：\n` +
-        found.map((i) => `  - ${describeInstance(i)}`).join("\n"));
+        found.map((i) => `  - ${describeInstance(i)}`).join("\n") +
+        `\n\n給使用者的說明：多個 Revit 可以同時使用。請在對話裡說「切到 <檔名>」指定這個對話要操作哪一個；` +
+        `要讓多個 Revit 同時執行，就開多個 Claude 對話，每個對話各指定一個（最多 ${PORT_RANGE_COUNT} 個）。` +
+        `同一個 Revit 收到的指令會排隊，一個接一個執行。`);
 }
 export async function resolveBaseUrl() {
     return baseUrlFor(await resolvePort());

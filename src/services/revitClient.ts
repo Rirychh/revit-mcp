@@ -1,6 +1,7 @@
 import axios, { AxiosError } from "axios";
 import { REQUEST_TIMEOUT_MS, WRITE_TIMEOUT_MS, ADDIN_TIMEOUT_MARGIN_MS, PORT_RANGE_START, PORT_RANGE_COUNT } from "../constants.js";
-import { resolvePort, baseUrlFor, clearSelectedPort } from "./instances.js";
+import { resolvePort, baseUrlFor, clearSelectedPort, getExplicitTarget } from "./instances.js";
+import { auditWrite, noteChanges } from "./audit.js";
 import { authHeaders, invalidateToken, tokenFilePath } from "./token.js";
 import type { ApiResponse } from "../types.js";
 
@@ -22,6 +23,30 @@ export async function revitRequest<T>(
   // 如果由這裡先放棄，工作還排在 Revit 主執行緒，之後照樣會執行，AI 重試就做兩次。
   const addinTimeoutMs = Math.max(5_000, timeoutMs - ADDIN_TIMEOUT_MARGIN_MS);
   const port    = await resolvePort();
+
+  // 非 GET 一律寫稽核紀錄（services/audit.ts）；GET 不記。
+  const started = Date.now();
+  const document = getExplicitTarget()?.lockedDoc ?? null;
+  try {
+    const data = await send<T>(method, path, params, body, timeoutMs, addinTimeoutMs, port);
+    void auditWrite({ method, path, port, body, ok: true, ms: Date.now() - started, data, document });
+    return data;
+  } catch (e) {
+    void auditWrite({ method, path, port, body, ok: false, ms: Date.now() - started,
+                      error: e instanceof Error ? e.message : String(e), document });
+    throw e;
+  }
+}
+
+async function send<T>(
+  method: "get" | "post" | "put",
+  path: string,
+  params: Record<string, unknown> | undefined,
+  body: unknown,
+  timeoutMs: number,
+  addinTimeoutMs: number,
+  port: number
+): Promise<T> {
   const baseURL = baseUrlFor(port);
 
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -46,6 +71,8 @@ export async function revitRequest<T>(
       if (!resp.data.success) {
         throw new Error(resp.data.error ?? "Revit returned an error.");
       }
+      // add-in 回報這次請求新增／修改／刪除的元件；由 audit.ts 接到工具結果後面。
+      noteChanges(resp.data.changes);
       return resp.data.data as T;
     } catch (err) {
       // 401 = token 不符。最常見原因是 Revit 重啟後換了 token、我們還拿著舊的快取。
