@@ -308,4 +308,25 @@ apply=false (default) tries the change and rolls it back, reporting before/after
     }).strict(),
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
   }, async (a) => { try { return ok(await revitRequest<Any>("post", "/families/sweep/profile", undefined, a, LONG)); } catch (e) { return errOut(e); } });
+  // ── revit_create_extrusion_roof ────────────────────────────────────────
+  server.registerTool("revit_create_extrusion_roof", {
+    title: "Extrusion roofs along a polyline (stepped stands, folded plates)",
+    description: `For each straight segment of pathPoints, create one extrusion roof: the open profile sits in a vertical plane at the segment start, perpendicular to the segment, and is extruded along the whole segment.
+Use it for stepped stands or folded plates that walls must attach their tops to (walls cannot attach to Generic Model families).
+pathPoints [[x,y],...] mm internal coordinates at pathZMm; profile [[u,v],...] mm open polyline = roof top surface, u positive = right-hand side of the travel direction, v up from pathZMm. Roof thickness comes from roofType.
+extendStartMm / extendEndMm lengthen each segment at both ends (for corners). levelName defaults to the level nearest pathZMm.
+apply=false (default) builds and rolls back; any failure rolls back everything.`,
+    inputSchema: z.object({
+      document: docArg,
+      pathPoints: z.array(z.array(z.number()).length(2)).min(2),
+      profile: z.array(z.array(z.number()).length(2)).min(2),
+      pathZMm: z.number().default(0),
+      levelName: z.string().optional(),
+      roofType: z.string().optional(),
+      extendStartMm: z.number().default(0),
+      extendEndMm: z.number().default(0),
+      apply: z.boolean().default(false),
+    }).strict(),
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  }, async (a) => { try { return ok(await revitRequest<Any>("post", "/model/extrusion-roof", undefined, a, LONG)); } catch (e) { return errOut(e); } });
 }

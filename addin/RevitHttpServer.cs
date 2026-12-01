@@ -437,6 +437,7 @@ namespace RevitMcpAddin
                 "/site/property-line" when method == "POST" => new PropertyLineAltHandler(doc).Create(body),
                 "/site/property-line/edit" when method == "POST" => new PropertyLineEditHandler(doc).Edit(body),
                 "/model/sweep-solid"     when method == "POST" => new SweepSolidHandler(doc).Sweep(body),
+                "/model/extrusion-roof"  when method == "POST" => new ExtrusionRoofHandler(doc).Create(body),
                 "/elements/edges"         when method == "POST" => new SweepFamilyHandler(uiApp).Edges(body),
                 "/families/sweep/build"   when method == "POST" => new SweepFamilyHandler(uiApp).Build(body),
                 "/families/sweep/profile" when method == "POST" => new SweepFamilyHandler(uiApp).SetProfile(body),

@@ -3,7 +3,7 @@
   "title": "Revit MCP tool manifest — single source of truth",
   "authority": "RevitHttpServer.Route() in RevitHttpServer.cs is the authoritative capability list. Every arm of that routing table has exactly one entry in tools[]. If you add a route, add an entry here in the same commit.",
   "naming": "Tool names follow the TypeScript MCP server (revit-mcp/src/tools/*.ts), because those are the names the user already calls from Claude Desktop. Where a route had no TS tool, a new name was coined in the same revit_<verb>_<noun> style.",
-  "routeArmCount": 169,
+  "routeArmCount": 170,
   "toolCount": 165,
   "consumers": {
     "panel": "RevitMcpAddin Ai/RevitTools.cs — the Claude chat panel inside the Revit window. Loads this file as an embedded resource and generates its Anthropic tool definitions from it. Calls RevitHttpServer.Route() directly (in-process, via RevitApiExecutor/ExternalEvent) — it never goes over HTTP, so no token is involved.",
@@ -3504,6 +3504,51 @@
           },
           "name": {
             "type": "string"
+          },
+          "apply": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "name": "revit_create_extrusion_roof",
+      "method": "POST",
+      "route": "/model/extrusion-roof",
+      "summary": "沿折線每一直線段建一片擠出屋頂（剖面在段起點的垂直立面，往段方向擠出），用於階梯看台、折板，牆可附著。apply=false 只試做。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_create_extrusion_roof",
+      "tsCoverage": "covered",
+      "notes": "牆不能附著一般模型族群，看台改用屋頂。",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "pathPoints": {
+            "type": "array"
+          },
+          "profile": {
+            "type": "array"
+          },
+          "pathZMm": {
+            "type": "number"
+          },
+          "levelName": {
+            "type": "string"
+          },
+          "roofType": {
+            "type": "string"
+          },
+          "extendStartMm": {
+            "type": "number"
+          },
+          "extendEndMm": {
+            "type": "number"
           },
           "apply": {
             "type": "boolean"
