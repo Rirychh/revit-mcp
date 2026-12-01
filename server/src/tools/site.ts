@@ -220,4 +220,30 @@ Workshared models: the property line must be editable by you. Only sketched prop
     }).strict(),
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
   }, async (a) => { try { return ok(await revitRequest<Any>("post", "/site/property-line/edit", undefined, a, LONG)); } catch (e) { return errOut(e); } });
+  // ── revit_sweep_solid ──────────────────────────────────────────────────
+  server.registerTool("revit_sweep_solid", {
+    title: "Sweep a closed profile along a path (DirectShape)",
+    description: `Sweep a closed profile along a path and create it as a DirectShape (category Floors by default). Use it to rebuild an in-place sweep (stands, curbs, bowls) with a new profile, since the Revit API cannot edit in-place families.
+Profile: profile [[u,v],...] in mm (one loop, or [[[u,v],...],...] for several), u = horizontal and perpendicular to the path, v = up, origin = path start; or profileFamily "Family: Type" to read a loaded profile family.
+Path: pathPoints [[x,y,z?],...] mm internal coordinates (pathZMm when z is omitted), or pathCurveIds of model/detail lines (chained by endpoints, 1 mm tolerance).
+side left|right picks which side of the travel direction +u points to; reverse flips the path; offsetUMm/offsetVMm shift the profile.
+If the whole path cannot be swept (sharp polyline corners), each segment is swept and unioned; when the union fails the solids stay separate and warnings say so.
+apply=false (default) only builds the geometry and reports volume and z range; apply=true creates the DirectShape. The original element is not touched.`,
+    inputSchema: z.object({
+      document: docArg,
+      profile: z.array(z.any()).optional().describe("[[u,v],...] mm, or a list of loops"),
+      profileFamily: z.string().optional().describe("\"Family: Type\" of a loaded profile family; used when profile is omitted"),
+      pathPoints: z.array(z.array(z.number()).min(2).max(3)).min(2).optional(),
+      pathZMm: z.number().optional().describe("Elevation for pathPoints without z (mm)"),
+      pathCurveIds: z.array(z.number().int()).optional(),
+      side: z.enum(["left", "right"]).default("left"),
+      reverse: z.boolean().default(false),
+      offsetUMm: z.number().default(0),
+      offsetVMm: z.number().default(0),
+      category: z.enum(["Floors", "GenericModel", "Stairs", "Roofs", "Walls"]).default("Floors"),
+      name: z.string().optional(),
+      apply: z.boolean().default(false).describe("false = compute only, true = create"),
+    }).strict(),
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  }, async (a) => { try { return ok(await revitRequest<Any>("post", "/model/sweep-solid", undefined, a, LONG)); } catch (e) { return errOut(e); } });
 }

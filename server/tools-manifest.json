@@ -3,7 +3,7 @@
   "title": "Revit MCP tool manifest — single source of truth",
   "authority": "RevitHttpServer.Route() in RevitHttpServer.cs is the authoritative capability list. Every arm of that routing table has exactly one entry in tools[]. If you add a route, add an entry here in the same commit.",
   "naming": "Tool names follow the TypeScript MCP server (revit-mcp/src/tools/*.ts), because those are the names the user already calls from Claude Desktop. Where a route had no TS tool, a new name was coined in the same revit_<verb>_<noun> style.",
-  "routeArmCount": 165,
+  "routeArmCount": 166,
   "toolCount": 165,
   "consumers": {
     "panel": "RevitMcpAddin Ai/RevitTools.cs — the Claude chat panel inside the Revit window. Loads this file as an embedded resource and generates its Anthropic tool definitions from it. Calls RevitHttpServer.Route() directly (in-process, via RevitApiExecutor/ExternalEvent) — it never goes over HTTP, so no token is involved.",
@@ -3433,6 +3433,77 @@
                 "end"
               ]
             }
+          },
+          "apply": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "name": "revit_sweep_solid",
+      "method": "POST",
+      "route": "/model/sweep-solid",
+      "summary": "沿路徑掃掠封閉輪廓，建成 DirectShape（預設樓板）；用來以新輪廓重建內建族群的掃掠（看台等）。apply=false 只計算幾何。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_sweep_solid",
+      "tsCoverage": "covered",
+      "notes": "Revit API 不能編輯內建族群；本工具不動原元件。折線轉角整條掃掠失敗時改逐段掃掠再聯集。",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "profile": {
+            "type": "array"
+          },
+          "profileFamily": {
+            "type": "string"
+          },
+          "pathPoints": {
+            "type": "array"
+          },
+          "pathZMm": {
+            "type": "number"
+          },
+          "pathCurveIds": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "side": {
+            "type": "string",
+            "enum": [
+              "left",
+              "right"
+            ]
+          },
+          "reverse": {
+            "type": "boolean"
+          },
+          "offsetUMm": {
+            "type": "number"
+          },
+          "offsetVMm": {
+            "type": "number"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "Floors",
+              "GenericModel",
+              "Stairs",
+              "Roofs",
+              "Walls"
+            ]
+          },
+          "name": {
+            "type": "string"
           },
           "apply": {
             "type": "boolean"
