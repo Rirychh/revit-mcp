@@ -19,7 +19,7 @@ Claude Desktop ──stdio──▶ server/ (Node.js MCP server) ──HTTP 127.
 
 ## 功能
 
-共 165 個 Revit 工具，另有 2 個同時開多個 Revit 時用來切換的工具（`revit_list_instances`、`revit_use_instance`），以及 1 個切換工具分組的工具（`revit_toolsets`，見「工具分組載入」）。會改模型的工具預設只預檢（`apply=false`），回報會做什麼，確認後再用 `apply=true` 在單一交易裡執行，任何錯誤整批回滾。長度單位一律 mm。
+共 165 個 Revit 工具，另有 2 個同時開多個 Revit 時用來切換的工具（`revit_list_instances`、`revit_use_instance`）。會改模型的工具預設只預檢（`apply=false`），回報會做什麼，確認後再用 `apply=true` 在單一交易裡執行，任何錯誤整批回滾。長度單位一律 mm。
 
 ### 文件與專案
 
@@ -299,27 +299,16 @@ Claude Desktop ──stdio──▶ server/ (Node.js MCP server) ──HTTP 127.
 - `legacyPreview`（預設 `true`）：`revit_create_element`、`revit_modify_element`、`revit_create_view`、`revit_create_levels`／`walls`／`floors`／`columns`、`revit_mass_boxes`、`revit_link_cad`、`revit_move_link` 沒帶 `apply=true` 時只回預檢。這幾支的預檢只回報請求內容、筆數與樓層是否存在，不做幾何或類型驗證。設成 `false` 回到舊行為（呼叫就寫入）。
 - `checkOwnership`（預設 `true`）：工作共用模型裡，移動、旋轉、換類型、改參數、刪除這類「就地修改指定元件」的工具，遇到元件被其他使用者借用時整個請求擋下，並列出元件 id 與借用者。借用狀態取自本機快取，先「重新載入最新」會比較準。
 
-## 工具分組載入
+## 精簡模式（meta）
 
-全部工具的清單約 20 萬字元，每個對話都會載入。用環境變數 `REVIT_MCP_TOOLSETS` 指定啟動時要開的組（逗號分隔）；沒設或 `all` 代表全部開。`core` 一定開。
+全部工具的清單約 20 萬字元，每個對話都會載入。精簡模式只直接列出少數常用工具，其餘用 `revit_find_tools` 依關鍵字查找、`revit_describe_tool` 看參數，再用 `revit_call_read`（唯讀）或 `revit_call_tool`（會改模型）呼叫。
 
-| 組 | 內容 |
-|---|---|
-| `core` | 文件、多 Revit 切換、元件查詢與基本修改、視圖清單與截圖 |
-| `modeling` | 牆／樓板／柱、門窗、天花、屋頂、樓梯、帷幕、族群、類型與材料 |
-| `drawing` | 標籤、尺寸、文字、視圖設定、圖紙、修訂、製圖視圖、明細表、CAD 轉 BIM |
-| `qc` | 模型健檢、警告、清除、碰撞、數量、專案設定與 DWG／NWC 匯出 |
-| `mep` | 風管、水管、MEP 系統 |
-| `site` | 基地模、地界線、連結模型裡的元件與房間 |
-| `export` | IFC、明細表 CSV 匯出 |
+開啟方式（任一，環境變數優先）：
 
-Claude Desktop 的設定範例（只開出圖與健檢）：
+- 環境變數 `REVIT_MCP_MODE=meta`
+- `rules.json` 加 `"mode": "meta"`
 
-```json
-"revit": { "command": "…\\node.exe", "args": ["…\\server\\dist\\index.js"], "env": { "REVIT_MCP_TOOLSETS": "drawing,qc" } }
-```
-
-對話中可用 `revit_toolsets` 查看各組狀態並開關。客戶端若不支援工具清單更新通知，開關後要重開對話才看得到。
+預設是 `full`，與舊版相同。被收起來的工具走同一個 handler，多 Revit 防呆、預檢、逾時與 `disabledTools` 都照常生效。
 
 ## 逾時與重複執行
 

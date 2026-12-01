@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 /**
- * 逾時 header、早期建模工具的預檢、錯誤訊息、工具分組、停用工具的回歸測試。
+ * 逾時 header、早期建模工具的預檢、錯誤訊息、精簡模式、停用工具的回歸測試。
  *
  * 不需要真的 Revit：起一個假 add-in HTTP server（含 token 檔），LOCALAPPDATA 指到暫存資料夾，
  * 走真實的 stdio MCP。
@@ -64,7 +64,7 @@ const check = (name, ok, detail = "") => { ok ? pass++ : fail++; console.log(`  
 // ── 預設：全部工具 ──
 let c = await connect();
 let names = (await c.listTools()).tools.map((t) => t.name);
-check("預設載入全部工具，含 revit_toolsets", names.includes("revit_create_walls") && names.includes("revit_toolsets") && names.length > 160, `count=${names.length}`);
+check("預設（full）載入全部工具", names.includes("revit_create_walls") && !names.includes("revit_find_tools") && names.length > 160, `count=${names.length}`);
 
 received.length = 0;
 let r = await c.callTool({ name: "revit_create_levels", arguments: { levels: [{ name: "2F", elevationMm: 3600 }] } });
@@ -82,16 +82,15 @@ r = await c.callTool({ name: "revit_move_elements", arguments: { elementIds: [1]
 check("add-in 的錯誤訊息原樣回給 AI", textOf(r).includes("可能仍在進行") && !textOf(r).includes("Revit API error 500"), textOf(r).slice(0, 200));
 await c.close();
 
-// ── 只開 core，再用 revit_toolsets 開 modeling ──
-c = await connect({ REVIT_MCP_TOOLSETS: "core" });
+// ── 精簡模式：早期工具經 revit_call_tool 呼叫，預檢照常 ──
+c = await connect({ REVIT_MCP_MODE: "meta" });
 names = (await c.listTools()).tools.map((t) => t.name);
-check("REVIT_MCP_TOOLSETS=core：不含建模工具", !names.includes("revit_create_walls") && names.includes("revit_list_elements"), `count=${names.length}`);
-r = await c.callTool({ name: "revit_toolsets", arguments: { enable: ["modeling"] } });
-names = (await c.listTools()).tools.map((t) => t.name);
-check("revit_toolsets 開啟 modeling 後出現建模工具", names.includes("revit_create_walls") && !names.includes("revit_tag_elements"), textOf(r).slice(0, 120));
-r = await c.callTool({ name: "revit_toolsets", arguments: { disable: ["core", "modeling"] } });
-names = (await c.listTools()).tools.map((t) => t.name);
-check("core 不能關；modeling 可以關回去", names.includes("revit_list_elements") && !names.includes("revit_create_walls"));
+check("REVIT_MCP_MODE=meta：只列少數工具＋查找工具", !names.includes("revit_create_levels") && names.includes("revit_find_tools") && names.length < 20, `count=${names.length}`);
+received.length = 0;
+r = await c.callTool({ name: "revit_call_tool", arguments: { name: "revit_create_levels", args: { levels: [{ name: "2F", elevationMm: 3600 }] } } });
+last = received.at(-1);
+check("精簡模式下沒帶 apply 仍只預檢", last?.url === "/levels" && last.body.apply === false && textOf(r).includes("預檢"), textOf(r).slice(0, 200));
+check("精簡模式下同樣帶逾時 header", Number(last?.timeout) === 17000, String(last?.timeout));
 await c.close();
 
 // ── rules.json 停用工具 ──
@@ -99,6 +98,10 @@ fs.writeFileSync(path.join(cfgDir, "rules.json"), "\uFEFF" + JSON.stringify({ di
 c = await connect();
 names = (await c.listTools()).tools.map((t) => t.name);
 check("rules.json disabledTools：工具不在清單", !names.includes("revit_ungroup_groups") && names.includes("revit_groups"));
+await c.close();
+c = await connect({ REVIT_MCP_MODE: "meta" });
+r = await c.callTool({ name: "revit_call_tool", arguments: { name: "revit_ungroup_groups", args: { groupIds: [1] } } });
+check("停用的工具在精簡模式也叫不到", r.isError === true && textOf(r).includes("沒有 revit_ungroup_groups"), textOf(r).slice(0, 120));
 await c.close();
 
 srv.close();
