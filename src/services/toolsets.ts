@@ -70,6 +70,12 @@ export function installToolsets(server: McpServer): void {
   };
 }
 
+/** 工具屬於哪一組（精簡模式查找用）；沒有分組回傳 undefined。 */
+export function toolGroupOf(name: string): string | undefined {
+  for (const [g, m] of byGroup) if (m.has(name)) return g;
+  return undefined;
+}
+
 /** 在 group 之下註冊一批工具。 */
 export function group(name: keyof typeof TOOLSETS & string, register: () => void): void {
   const prev = current;

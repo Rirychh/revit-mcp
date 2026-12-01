@@ -53,6 +53,7 @@ import { registerProjectTools }  from "./tools/project.js";
 import { registerStairsSweepTools } from "./tools/stairsSweep.js";
 import { registerTypesAreasTools } from "./tools/typesAreas.js";
 import { registerPipelineTools } from "./tools/pipeline.js";
+import { installMetaMode }    from "./services/metaMode.js";
 import { installAuditContext }   from "./services/audit.js";
 
 const INSTRUCTIONS = [
@@ -125,6 +126,8 @@ group("export", () => registerExportTools(server));
 
 // 依 REVIT_MCP_TOOLSETS 決定啟動時開哪些組，並註冊 revit_toolsets
 finishToolsets(server);
+// 精簡模式（REVIT_MCP_MODE=meta）：收起大部分工具，改用 revit_find_tools／revit_call_tool
+installMetaMode(server);
 
 async function main(): Promise<void> {
   const transport = new StdioServerTransport();
