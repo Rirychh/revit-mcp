@@ -7,7 +7,7 @@ import { z } from "zod";
 import { revitRequest } from "../services/revitClient.js";
 import { ResponseFormat, CHARACTER_LIMIT } from "../constants.js";
 import type { ElementDto, ElementListResult, LevelDto, RoomDto, CopyElementsResult } from "../types.js";
-import { applyArg, preflightResult } from "../services/preflight.js";
+import { applyArg, preflightResult, legacyRequest } from "../services/preflight.js";
 
 interface CloseLoopResult {
   applied: boolean;
@@ -214,7 +214,7 @@ Args:
     },
     async (params) => {
       try {
-        const elem = await revitRequest<ElementDto>("post", "/elements", undefined, params);
+        const elem = await legacyRequest<ElementDto>("post", "/elements", params);
         const pf = preflightResult(elem); if (pf) return pf;
         const text = `✅ Created element [${elem.id}]: **${elem.name}**\n- Family: ${elem.familyName} / ${elem.typeName}\n- Level: ${elem.levelName || "—"}`;
         return { content: [{ type: "text", text }], structuredContent: elem as unknown as Record<string, unknown> };
@@ -245,7 +245,7 @@ Args:
     },
     async ({ elementId, parameters, apply }) => {
       try {
-        const elem = await revitRequest<ElementDto>("put", `/elements/${elementId}`, undefined, { parameters, apply });
+        const elem = await legacyRequest<ElementDto>("put", `/elements/${elementId}`, { parameters, apply });
         const pf = preflightResult(elem); if (pf) return pf;
         const text = `✅ Modified element [${elem.id}]: **${elem.name}**\n${Object.entries(parameters).map(([k,v]) => `- ${k}: ${v}`).join("\n")}`;
         return { content: [{ type: "text", text }], structuredContent: elem as unknown as Record<string, unknown> };

@@ -311,9 +311,9 @@ namespace RevitMcpAddin
                 // Dispatch 路由到各 Handler（透過 ExternalEvent 在 Revit 主執行緒執行）
                 // 逾時由呼叫端指定（X-Revit-Mcp-Timeout-Ms），讓 add-in 比 MCP server 先逾時：
                 // 這樣回給 AI 的是「沒有執行／仍在執行」的明確結果，而不是 server 端單方面放棄。
-                // 會改模型的請求（非 GET）以「方法＋路徑＋內容」當 key，尚未結束時擋掉重送。
+                // 會改模型的請求以「方法＋路徑＋內容」當 key，尚未結束時擋掉重送；唯讀工具不設 key。
                 int timeoutMs = ParseTimeout(req.Headers[TimeoutHeader]);
-                string? key = method == "GET" ? null : method + " " + path + "\n" + body;
+                string? key = RouteGuards.IsWrite(method, path) ? method + " " + path + "\n" + body : null;
                 var query = ParseQuery(req.Url);
                 string json = await Task.Run(() =>
                     _executor.Execute(app => Route(app, method, path, body, query), timeoutMs, key));
@@ -340,6 +340,9 @@ namespace RevitMcpAddin
         {
             // 共用前置檢查：停用的工具、被別人借用的元件、早期建模工具的預檢。
             // 回 null＝放行。HTTP 與對話面板都經過這裡。
+            if (path == "/preflight" && method == "POST")
+                return RouteGuards.Preflight(uiApp, body);
+
             var guarded = RouteGuards.Check(uiApp, method, path, body);
             if (guarded != null) return guarded;
 

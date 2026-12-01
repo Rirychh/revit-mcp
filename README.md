@@ -15,11 +15,11 @@ Claude Desktop ──stdio──▶ server/ (Node.js MCP server) ──HTTP 127.
 | `addin/` | C# Revit 增益集：在 Revit 內啟動本機 HTTP 服務、執行 Revit API；另含 Claude 對話面板 |
 | `addin/installer/` | HTA 安裝精靈與安裝腳本 |
 | `addin/license-tool/` | 授權碼發行工具（ECDSA P-256 簽章，綁 Windows 帳號／電腦／到期日） |
-| `server/` | TypeScript MCP server，提供 165 個 Revit 工具，見下方「功能」 |
+| `server/` | TypeScript MCP server，提供 166 個 Revit 工具，見下方「功能」 |
 
 ## 功能
 
-共 165 個 Revit 工具，另有 2 個同時開多個 Revit 時用來切換的工具（`revit_list_instances`、`revit_use_instance`）。會改模型的工具預設只預檢（`apply=false`），回報會做什麼，確認後再用 `apply=true` 在單一交易裡執行，任何錯誤整批回滾。長度單位一律 mm。
+共 166 個 Revit 工具，另有 2 個同時開多個 Revit 時用來切換的工具（`revit_list_instances`、`revit_use_instance`）。會改模型的工具預設只預檢（`apply=false`），回報會做什麼，確認後再用 `apply=true` 在單一交易裡執行，任何錯誤整批回滾。長度單位一律 mm。
 
 ### 文件與專案
 
@@ -221,6 +221,7 @@ Claude Desktop ──stdio──▶ server/ (Node.js MCP server) ──HTTP 127.
 | 工具 | 說明 |
 |---|---|
 | `revit_create_property_line` | 以「地界線」線型式的封閉模型線迴圈畫出基地地界線，並組成模型群組（地界線的替代做法）。 |
+| `revit_edit_property_line` | 編輯原生地界線的草圖（SketchEditScope）：inspect 列出草圖曲線；replace 刪指定曲線、加直線或三點弧；apply=false 只預檢。 |
 | `revit_simplify_site` | 基地模精簡：DirectShape 共平面三角面合併＋Toposolid 格網減點。 |
 | `revit_site_directshapes` | 查詢（或刪除）符合條件的 DirectShape 基地模元素。 |
 | `revit_set_site_materials` | 依註解關鍵字規則批次指定基地模 DirectShape／地形的材質與顏色。 |

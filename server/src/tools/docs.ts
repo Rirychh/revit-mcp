@@ -5,7 +5,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { revitRequest } from "../services/revitClient.js";
-import { applyArg } from "../services/preflight.js";
+import { applyArg, legacyRequest } from "../services/preflight.js";
 
 const LONG = 600_000;
 const txt = (o: unknown) => ({ content: [{ type: "text" as const, text: JSON.stringify(o, null, 2) }] });
@@ -183,7 +183,7 @@ Instances land in the currently active design option.`,
     }).strict(),
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   }, async (a) => {
-    try { return txt(await revitRequest("post", "/mass/boxes", undefined, a, LONG)); } catch (e) { return err(e); }
+    try { return txt(await legacyRequest("post", "/mass/boxes", a, LONG)); } catch (e) { return err(e); }
   });
 
   server.registerTool("revit_list_documents", {
@@ -272,7 +272,7 @@ Args:
     }).strict(),
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   }, async (a) => {
-    try { return txt(await revitRequest("post", "/links/cad", undefined, a, LONG)); } catch (e) { return err(e); }
+    try { return txt(await legacyRequest("post", "/links/cad", a, LONG)); } catch (e) { return err(e); }
   });
 
   server.registerTool("revit_move_link", {
@@ -299,6 +299,6 @@ Args:
     }).strict(),
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   }, async (a) => {
-    try { return txt(await revitRequest("post", "/links/move", undefined, a, LONG)); } catch (e) { return err(e); }
+    try { return txt(await legacyRequest("post", "/links/move", a, LONG)); } catch (e) { return err(e); }
   });
 }

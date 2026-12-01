@@ -74,6 +74,7 @@ namespace RevitMcpAddin.Handlers
         private sealed class ToolRef
         {
             public string Name = "", Method = "";
+            public bool ReadOnly;
             public Regex Pattern = new Regex("^$");
         }
 
@@ -95,6 +96,7 @@ namespace RevitMcpAddin.Handlers
                     {
                         Name = t["name"]!.ToString(),
                         Method = t["method"]!.ToString().ToUpperInvariant(),
+                        ReadOnly = (bool?)t["readOnly"] ?? false,
                         Pattern = new Regex(rx, RegexOptions.CultureInvariant),
                     });
                 }
@@ -104,10 +106,24 @@ namespace RevitMcpAddin.Handlers
             }
         }
 
-        private static string? ToolFor(string method, string path)
+        private static ToolRef? Find(string method, string path)
         {
-            try { return Index().FirstOrDefault(r => r.Method == method && r.Pattern.IsMatch(path))?.Name; }
+            try { return Index().FirstOrDefault(r => r.Method == method && r.Pattern.IsMatch(path)); }
             catch { return null; }   // manifest 讀不到時不擋路，維持原本行為
+        }
+
+        private static string? ToolFor(string method, string path) => Find(method, path)?.Name;
+
+        /// <summary>
+        /// 這個請求會不會改模型：用來決定要不要做「相同請求尚未結束就不重複排入」的保護。
+        /// 唯讀工具（包含用 POST 帶查詢條件的）可以同時送好幾個一樣的，不該被擋。
+        /// manifest 裡找不到的路由，非 GET 一律當成會改模型。
+        /// </summary>
+        public static bool IsWrite(string method, string path)
+        {
+            if (method == "GET" || path == "/preflight") return false;
+            var t = Find(method, path);
+            return t == null || !t.ReadOnly;
         }
 
         /// <summary>
@@ -163,6 +179,30 @@ namespace RevitMcpAddin.Handlers
                 return LegacyPreflight(doc, tool, path, req);
 
             return null;
+        }
+
+        /// <summary>
+        /// POST /preflight：{ method, path, body }。只給早期建模工具用，回報「會做什麼」而不執行。
+        /// MCP server 的 apply=false 走這條路由而不是原路由：舊版 add-in 沒有這條路由會回
+        /// Unknown route，server 就知道不能預檢；若直接把 apply=false 送到原路由，舊版會照樣寫入。
+        /// rules.json 關閉 legacyPreview 時回 preflight=false，由 server 照舊行為直接執行。
+        /// </summary>
+        public static string Preflight(UIApplication uiApp, string body)
+        {
+            JObject env;
+            try { env = JObject.Parse(body); }
+            catch { return PortUtil.Fail("/preflight 的內容必須是 { method, path, body }。"); }
+
+            var m = ((string?)env["method"] ?? "").ToUpperInvariant();
+            var p = (string?)env["path"] ?? "";
+            var tool = ToolFor(m, p);
+            if (tool == null || !LegacyWriters.Contains(tool))
+                return PortUtil.Fail($"/preflight 只支援早期建模工具，{m} {p} 不在其中（其他工具自己有 apply／dryRun）。");
+
+            var inner = env["body"] as JObject ?? new JObject();
+            inner["apply"] = false;
+            var res = Check(uiApp, m, p, inner.ToString(Newtonsoft.Json.Formatting.None));
+            return res ?? PortUtil.Ok(new { preflight = false, tool, note = "rules.json 的 legacyPreview 為 false，這支工具不預檢。" });
         }
 
         // ── 工作共用：被別人借用的元件 ─────────────────────────────
