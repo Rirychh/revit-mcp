@@ -314,7 +314,7 @@ apply=false (default) tries the change and rolls it back, reporting before/after
     description: `For each straight segment of pathPoints, create one extrusion roof: the open profile sits in a vertical plane at the segment start, perpendicular to the segment, and is extruded along the whole segment.
 Use it for stepped stands or folded plates that walls must attach their tops to (walls cannot attach to Generic Model families).
 pathPoints [[x,y],...] mm internal coordinates at pathZMm; profile [[u,v],...] mm open polyline = roof top surface, u positive = right-hand side of the travel direction, v up from pathZMm. Roof thickness comes from roofType.
-extendStartMm / extendEndMm lengthen each segment at both ends (for corners). levelName defaults to the level nearest pathZMm.
+extendStartMm / extendEndMm lengthen each segment at both ends (for corners). cutOutline trims every roof to the outside of a plan polygon (vertical opening), which removes the overruns where segments meet at an angle. levelName defaults to the level nearest pathZMm.
 apply=false (default) builds and rolls back; any failure rolls back everything.`,
     inputSchema: z.object({
       document: docArg,
@@ -325,6 +325,7 @@ apply=false (default) builds and rolls back; any failure rolls back everything.`
       roofType: z.string().optional(),
       extendStartMm: z.number().default(0),
       extendEndMm: z.number().default(0),
+      cutOutline: z.array(z.array(z.number()).length(2)).min(3).optional().describe("Plan polygon (mm); the part of each roof inside it is removed with a vertical opening, e.g. the field side of the stand front edge"),
       apply: z.boolean().default(false),
     }).strict(),
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },

@@ -31,6 +31,9 @@ namespace RevitMcpAddin.Handlers
             if (prof == null || prof.Count < 2) return PortUtil.Fail("profile 至少 2 點（開放折線）");
             double z0 = ((double?)r["pathZMm"] ?? 0) / MM;
             double extS = ((double?)r["extendStartMm"] ?? 0) / MM, extE = ((double?)r["extendEndMm"] ?? 0) / MM;
+            // cutOutline：平面多邊形（例如看台前緣內側的場地範圍），每片屋頂在這範圍內的部分以垂直開口切除
+            var cut = (r["cutOutline"] as JArray)?.Select(p => (x: (double)p[0]! / MM, y: (double)p[1]! / MM)).ToList();
+            double umin = prof.Min(q => q.u), umax = prof.Max(q => q.u);
 
             var levels = new FilteredElementCollector(_doc).OfClass(typeof(Level)).Cast<Level>().ToList();
             string? lvName = (string?)r["levelName"];
@@ -73,7 +76,27 @@ namespace RevitMcpAddin.Handlers
                         double total = len + extS + extE;
                         double sgn = rp.Normal.DotProduct(d) >= 0 ? 1 : -1;
                         var roof = _doc.Create.NewExtrusionRoof(ca, rp, level, rtype, sgn > 0 ? 0 : -total, sgn > 0 ? total : 0);
-                        made.Add(new { segment = i, roofId = Id(roof.Id), refPlaneId = Id(rp.Id), lengthMm = Math.Round(total * MM) });
+                        int cuts = 0; string? cutNote = null;
+                        if (cut != null && cut.Count >= 3)
+                        {
+                            var s0 = origin; var s1 = origin + d * total;
+                            var rect = new List<(double x, double y)> {
+                                (s0.X + right.X * umin, s0.Y + right.Y * umin), (s1.X + right.X * umin, s1.Y + right.Y * umin),
+                                (s1.X + right.X * umax, s1.Y + right.Y * umax), (s0.X + right.X * umax, s0.Y + right.Y * umax) };
+                            var poly = Clip(cut, rect);
+                            if (poly.Count >= 3 && Math.Abs(Area(poly)) > 0.05)
+                            {
+                                var oc = new CurveArray();
+                                for (int k = 0; k < poly.Count; k++)
+                                {
+                                    var q0 = new XYZ(poly[k].x, poly[k].y, z0); var q1 = new XYZ(poly[(k + 1) % poly.Count].x, poly[(k + 1) % poly.Count].y, z0);
+                                    if (q0.DistanceTo(q1) > 1e-4) oc.Append(Line.CreateBound(q0, q1));
+                                }
+                                try { _doc.Create.NewOpening(roof, oc, true); cuts++; }
+                                catch (Exception cex) { cutNote = "切除失敗：" + cex.Message.Split('\n')[0]; }
+                            }
+                        }
+                        made.Add(new { segment = i, roofId = Id(roof.Id), refPlaneId = Id(rp.Id), lengthMm = Math.Round(total * MM), cuts, cutNote });
                     }
                     catch (Exception ex) { errors.Add($"第 {i} 段：{ex.Message.Split('\n')[0]}"); }
                 }
@@ -82,6 +105,34 @@ namespace RevitMcpAddin.Handlers
             if (errors.Count > 0) return PortUtil.Fail("擠出屋頂失敗，模型沒有變更：" + string.Join("；", errors));
             return PortUtil.Ok(new { applied = apply, level = level.Name, roofType = rtype.Name, roofs = made });
         }
+
+        // Sutherland–Hodgman：多邊形 subject 以凸多邊形 clip 裁切
+        private static List<(double x, double y)> Clip(List<(double x, double y)> subject, List<(double x, double y)> clip)
+        {
+            var output = subject.ToList();
+            double sgn = Math.Sign(Area(clip));
+            for (int i = 0; i < clip.Count && output.Count > 0; i++)
+            {
+                var a = clip[i]; var b = clip[(i + 1) % clip.Count];
+                bool Inside((double x, double y) p) => sgn * ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)) >= -1e-9;
+                (double x, double y) Inter((double x, double y) p, (double x, double y) q)
+                {
+                    double a1 = b.y - a.y, b1 = a.x - b.x, c1 = a1 * a.x + b1 * a.y;
+                    double a2 = q.y - p.y, b2 = p.x - q.x, c2 = a2 * p.x + b2 * p.y;
+                    double det = a1 * b2 - a2 * b1;
+                    return Math.Abs(det) < 1e-12 ? q : ((b2 * c1 - b1 * c2) / det, (a1 * c2 - a2 * c1) / det);
+                }
+                var input = output; output = new List<(double x, double y)>();
+                for (int k = 0; k < input.Count; k++)
+                {
+                    var cur = input[k]; var prev = input[(k + input.Count - 1) % input.Count];
+                    if (Inside(cur)) { if (!Inside(prev)) output.Add(Inter(prev, cur)); output.Add(cur); }
+                    else if (Inside(prev)) output.Add(Inter(prev, cur));
+                }
+            }
+            return output;
+        }
+        private static double Area(List<(double x, double y)> p) { double s = 0; for (int i = 0; i < p.Count; i++) { var a = p[i]; var b = p[(i + 1) % p.Count]; s += a.x * b.y - b.x * a.y; } return s / 2; }
 
 #if REVIT2024_OR_GREATER || NET8_0_OR_GREATER
         private static long Id(ElementId id) => id.Value;
