@@ -3,7 +3,7 @@
   "title": "Revit MCP tool manifest — single source of truth",
   "authority": "RevitHttpServer.Route() in RevitHttpServer.cs is the authoritative capability list. Every arm of that routing table has exactly one entry in tools[]. If you add a route, add an entry here in the same commit.",
   "naming": "Tool names follow the TypeScript MCP server (revit-mcp/src/tools/*.ts), because those are the names the user already calls from Claude Desktop. Where a route had no TS tool, a new name was coined in the same revit_<verb>_<noun> style.",
-  "routeArmCount": 166,
+  "routeArmCount": 169,
   "toolCount": 165,
   "consumers": {
     "panel": "RevitMcpAddin Ai/RevitTools.cs — the Claude chat panel inside the Revit window. Loads this file as an embedded resource and generates its Anthropic tool definitions from it. Calls RevitHttpServer.Route() directly (in-process, via RevitApiExecutor/ExternalEvent) — it never goes over HTTP, so no token is involved.",
@@ -3504,6 +3504,159 @@
           },
           "name": {
             "type": "string"
+          },
+          "apply": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "name": "revit_element_edges",
+      "method": "POST",
+      "route": "/elements/edges",
+      "summary": "讀任何元件（含內建族群）的實體邊線，可依高程、水平、長度、平面範圍篩選。唯讀。",
+      "readOnly": true,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_element_edges",
+      "tsCoverage": "covered",
+      "notes": "內建族群可讀不可改；用來取掃掠路徑。",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "elementId": {
+            "type": "integer"
+          },
+          "zMinMm": {
+            "type": "number"
+          },
+          "zMaxMm": {
+            "type": "number"
+          },
+          "horizontalOnly": {
+            "type": "boolean"
+          },
+          "minLengthMm": {
+            "type": "number"
+          },
+          "minX": {
+            "type": "number"
+          },
+          "minY": {
+            "type": "number"
+          },
+          "maxX": {
+            "type": "number"
+          },
+          "maxY": {
+            "type": "number"
+          },
+          "limit": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "revit_build_sweep_family",
+      "method": "POST",
+      "route": "/families/sweep/build",
+      "summary": "建可載入的一般模型掃掠族群：沿專案座標路徑用輪廓族掃掠，存 .rfa、載入並放在專案原點。apply=false 只試做。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_build_sweep_family",
+      "tsCoverage": "covered",
+      "notes": "取代內建族群的掃掠，之後可用 revit_set_sweep_profile 換輪廓。",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "folder": {
+            "type": "string"
+          },
+          "profileFamilyPath": {
+            "type": "string"
+          },
+          "pathPoints": {
+            "type": "array"
+          },
+          "pathZMm": {
+            "type": "number"
+          },
+          "levelName": {
+            "type": "string"
+          },
+          "template": {
+            "type": "string"
+          },
+          "profileAngleDeg": {
+            "type": "number"
+          },
+          "flipHorizontal": {
+            "type": "boolean"
+          },
+          "flipVertical": {
+            "type": "boolean"
+          },
+          "place": {
+            "type": "boolean"
+          },
+          "apply": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "name": "revit_set_sweep_profile",
+      "method": "POST",
+      "route": "/families/sweep/profile",
+      "summary": "換掉專案中可載入族群裡掃掠的輪廓（可設角度／翻轉），保留專案參數值重新載入。apply=false 只試做。",
+      "readOnly": false,
+      "destructive": true,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_set_sweep_profile",
+      "tsCoverage": "covered",
+      "notes": "內建族群會被拒絕。",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "familyName": {
+            "type": "string"
+          },
+          "profileFamilyPath": {
+            "type": "string"
+          },
+          "sweepIds": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "profileAngleDeg": {
+            "type": "number"
+          },
+          "flipHorizontal": {
+            "type": "boolean"
+          },
+          "flipVertical": {
+            "type": "boolean"
           },
           "apply": {
             "type": "boolean"

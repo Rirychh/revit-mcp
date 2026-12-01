@@ -246,4 +246,66 @@ apply=false (default) only builds the geometry and reports volume and z range; a
     }).strict(),
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   }, async (a) => { try { return ok(await revitRequest<Any>("post", "/model/sweep-solid", undefined, a, LONG)); } catch (e) { return errOut(e); } });
+  // ── revit_element_edges ────────────────────────────────────────────────
+  server.registerTool("revit_element_edges", {
+    title: "Read the solid edges of an element (read-only)",
+    description: `Read the real geometry edges of any element, including in-place families that the API cannot edit, so their lines can be reused (for example as the path of revit_build_sweep_family).
+Filters: zMinMm/zMaxMm (edge touches that elevation band), horizontalOnly, minLengthMm, and a plan box minX/minY/maxX/maxY (an edge counts when one end is inside). Returns start/end (mid for curves) in mm internal coordinates, plus the element bounding box.`,
+    inputSchema: z.object({
+      document: docArg,
+      elementId: z.number().int(),
+      zMinMm: z.number().optional(),
+      zMaxMm: z.number().optional(),
+      horizontalOnly: z.boolean().default(false),
+      minLengthMm: z.number().default(0),
+      minX: z.number().optional(), minY: z.number().optional(), maxX: z.number().optional(), maxY: z.number().optional(),
+      limit: z.number().int().min(1).max(2000).default(300),
+    }).strict(),
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  }, async (a) => { try { return ok(await revitRequest<Any>("post", "/elements/edges", undefined, a, LONG)); } catch (e) { return errOut(e); } });
+
+  // ── revit_build_sweep_family ───────────────────────────────────────────
+  server.registerTool("revit_build_sweep_family", {
+    title: "Build a loadable sweep family (Generic Model) along a path",
+    description: `Create a loadable Generic Model family whose sweep follows a path in project coordinates and uses a profile family (.rfa), save it as folder\\name.rfa, load it and place one instance at the project origin on levelName.
+Use it to replace an in-place sweep (stands, curbs) so that later profile changes can be made with revit_set_sweep_profile instead of the in-place editor.
+pathPoints [[x,y],...] mm internal coordinates at pathZMm (project elevation); the profile sits at the path start. profileAngleDeg / flipHorizontal / flipVertical set the sweep's profile orientation when Revit exposes those parameters (warnings say otherwise).
+levelName defaults to the level nearest elevation 0; the family geometry is offset so it lands at pathZMm. Template defaults to 公制一般模型.rft / Metric Generic Model.rft.
+apply=false (default) builds the sweep in a throwaway family document and rolls it back; nothing is saved or loaded.`,
+    inputSchema: z.object({
+      document: docArg,
+      name: z.string().min(1).describe("Family name = file name"),
+      folder: z.string().optional().describe("Folder for the .rfa; default %TEMP%\\mcp_sweep_families"),
+      profileFamilyPath: z.string().min(5),
+      pathPoints: z.array(z.array(z.number()).length(2)).min(2),
+      pathZMm: z.number().default(0),
+      levelName: z.string().optional(),
+      template: z.string().optional(),
+      profileAngleDeg: z.number().optional(),
+      flipHorizontal: z.boolean().optional(),
+      flipVertical: z.boolean().optional(),
+      place: z.boolean().default(true),
+      apply: z.boolean().default(false),
+    }).strict(),
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  }, async (a) => { try { return ok(await revitRequest<Any>("post", "/families/sweep/build", undefined, a, LONG)); } catch (e) { return errOut(e); } });
+
+  // ── revit_set_sweep_profile ────────────────────────────────────────────
+  server.registerTool("revit_set_sweep_profile", {
+    title: "Replace the profile of sweeps in a loadable family",
+    description: `Open a loadable family of the project, replace the profile of its sweeps with profileFamilyPath (.rfa), optionally set profileAngleDeg / flipHorizontal / flipVertical, and reload the family keeping project parameter values.
+sweepIds limits which sweeps change (ids inside the family, listed in the result). In-place families are refused: the Revit API cannot edit them; rebuild them first with revit_build_sweep_family.
+apply=false (default) tries the change and rolls it back, reporting before/after profile names.`,
+    inputSchema: z.object({
+      document: docArg,
+      familyName: z.string().min(1),
+      profileFamilyPath: z.string().optional(),
+      sweepIds: z.array(z.number().int()).optional(),
+      profileAngleDeg: z.number().optional(),
+      flipHorizontal: z.boolean().optional(),
+      flipVertical: z.boolean().optional(),
+      apply: z.boolean().default(false),
+    }).strict(),
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+  }, async (a) => { try { return ok(await revitRequest<Any>("post", "/families/sweep/profile", undefined, a, LONG)); } catch (e) { return errOut(e); } });
 }
