@@ -39,6 +39,7 @@ import { registerSiteTools }     from "./tools/site.js";
 import { registerDocTools }      from "./tools/docs.js";
 import { installTargetGuard }    from "./services/targetGuard.js";
 import { installCompactTools }   from "./services/compactTools.js";
+import { installMetaMode }      from "./services/metaMode.js";
 import { registerViewSettingsTools } from "./tools/viewSettings.js";
 import { registerQcTools }       from "./tools/qc.js";
 import { registerDraftingTools } from "./tools/drafting.js";
@@ -98,6 +99,9 @@ registerViewAnnotTools(server);
 registerProjectTools(server);
 registerStairsSweepTools(server);
 registerTypesAreasTools(server);
+
+// 精簡模式（REVIT_MCP_MODE=meta）：收起大部分工具，改用 revit_find_tools／revit_call_tool
+installMetaMode(server);
 
 async function main(): Promise<void> {
   const transport = new StdioServerTransport();
