@@ -162,7 +162,7 @@ export function registerTypesAreasTools(server: McpServer): void {
 
   server.registerTool("revit_schedule_settings", {
     title: "Schedule settings",
-    description: "明細表設定（scheduleId）：不給其他參數＝回傳目前欄位、排序、篩選與可用的篩選運算子。\nsort [{ field, descending?, header?, footer?, blankLine? }] 取代原本的排序／群組；filters [{ field, op（Equal、NotEqual、GreaterThan、LessThan、Contains、BeginsWith、HasValue…）, value? }] 取代原本的篩選，最多 8 個，長度 mm、面積 m²；\nitemize 逐項列出、grandTotal 總計、hide／show 隱藏或顯示欄位。field 用欄位名稱或欄標題。apply=false（預設）只預檢；任何錯誤整批回滾。",
+    description: "明細表設定（scheduleId）：不給其他參數＝回傳目前欄位、排序、篩選與可用的篩選運算子。\nsort [{ field, descending?, header?, footer?, blankLine? }] 取代原本的排序／群組；filters [{ field, op（Equal、NotEqual、GreaterThan、LessThan、Contains、BeginsWith、HasValue…）, value? }] 取代原本的篩選，最多 8 個，長度 mm、面積 m²；\nitemize 逐項列出、grandTotal 總計、hide／show 隱藏或顯示欄位、includeLinks 包含連結中的元素（房間、樓板等品類；範圍不支援）、totals 要「計算總計」的欄位。field 用欄位名稱或欄標題。apply=false（預設）只預檢；任何錯誤整批回滾。",
     inputSchema: z.object({
       "scheduleId": z.number().int().describe("明細表 id"),
       "sort": z.array(z.object({ "field": z.string().describe("欄位"), "descending": z.boolean().describe("遞減").optional(), "header": z.boolean().describe("群組頁首").optional(), "footer": z.boolean().describe("群組頁尾").optional(), "blankLine": z.boolean().describe("空白行").optional() }).strict()).describe("排序／群組").optional(),
@@ -171,6 +171,8 @@ export function registerTypesAreasTools(server: McpServer): void {
       "grandTotal": z.boolean().describe("顯示總計").optional(),
       "hide": z.array(z.string()).describe("要隱藏的欄位").optional(),
       "show": z.array(z.string()).describe("要顯示的欄位").optional(),
+      "includeLinks": z.boolean().describe("包含連結中的元素").optional(),
+      "totals": z.array(z.string()).describe("要計算總計的欄位（例如面積）").optional(),
       "apply": z.boolean().describe("false＝預檢（不改模型），true＝執行").default(false),
     }).strict(), annotations: W,
   }, async (a) => { try { return ok(await revitRequest<Any>("post", "/schedules/settings", undefined, a, LONG)); } catch (e) { return err(e); } });
