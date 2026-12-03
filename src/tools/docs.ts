@@ -41,13 +41,17 @@ Workshared local files are saved locally only — this never synchronizes with c
     title: "Link Revit Model",
     description: `Link a .rvt into a document (default placement origin-to-origin; "shared" = by shared coordinates), optionally acquire its shared coordinates.
 Revit refuses to link a file that is open in the same session: closeIfOpen=true closes it first, only when it has no unsaved changes.
-Reuses an existing link of the same file instead of placing a second copy.`,
+Reuses an existing link of the same file instead of placing a second copy.
+Before linking it checks the file is reachable and that free RAM >= max(4096 MB, 3 × file size); otherwise it refuses (a large link on low memory can crash Revit). Save/sync first. worksets="none" links with all worksets closed (much less memory). force=true skips the checks.`,
     inputSchema: z.object({
       document: docArg,
       path: z.string().describe("Full path of the .rvt to link"),
       placement: z.enum(["origin", "shared"]).default("origin"),
       acquireCoordinates: z.boolean().default(false),
       closeIfOpen: z.boolean().default(false),
+      worksets: z.enum(["all", "none"]).default("all").describe("all = open worksets as in central; none = close all worksets (less memory)"),
+      minFreeRamMb: z.number().int().positive().optional().describe("refuse when free RAM (MB) is below this; default max(4096, 3 × file size)"),
+      force: z.boolean().default(false).describe("skip the reachability / memory checks"),
     }).strict(),
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   }, async (a) => {

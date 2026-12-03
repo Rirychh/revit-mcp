@@ -7,6 +7,7 @@ import {
   getSelectedPort,
   setSelectedPort,
   describeInstance,
+  revitProcessHint,
   type RevitInstance,
 } from "../services/instances.js";
 
@@ -43,7 +44,7 @@ Args:
         }
 
         const text = instances.length === 0
-          ? "找不到執行中的 Revit（或 add-in 未載入）。"
+          ? "找不到執行中的 Revit（或 add-in 未載入）。" + (revitProcessHint() ? "\n" + revitProcessHint() : "")
           : [
               `# 執行中的 Revit 實例 (${instances.length})`,
               PINNED_PORT !== null ? `\n> 已由 REVIT_PORT 釘死在 ${PINNED_PORT}\n` : "",
