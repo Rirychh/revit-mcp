@@ -15,4 +15,5 @@ revoked.json
 # backups
 *.bak
 *.bak_*
-*.bak2*
+*.bak2*# eval 結果（本機產生，不進版控）
+server/eval/results/
