@@ -100,11 +100,12 @@ Args:
     description: `列出作用中文件的所有連結（唯讀）：Revit 連結的完整路徑、載入狀態、檔案狀態（NotFound 等＝開檔時「未分析的參考」的來源）、檔案大小（MB）、巢狀／附加或覆疊、實體 id 與是否釘選；CAD 連結的路徑與狀態；以及目前可用記憶體（MB）。連結大型模型前先看這裡。`,
     inputSchema: z.object({
       size: z.boolean().default(true).describe("讀各連結檔案大小（NAS 斷線時會慢，可關）"),
+      placedOnly: z.boolean().default(true).describe("CAD 連結只列有放置的（false＝連沒放置的類型也列）"),
     }).strict(),
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   }, async (a) => {
     try {
-      const r = await revitRequest<unknown>("get", "/links/list", { size: String(a.size) });
+      const r = await revitRequest<unknown>("get", "/links/list", { size: String(a.size), placedOnly: String(a.placedOnly) });
       return { content: [{ type: "text", text: "```json\n" + JSON.stringify(r, null, 2).slice(0, CHARACTER_LIMIT) + "\n```" }], structuredContent: r as Record<string, unknown> };
     } catch (e) {
       return { content: [{ type: "text", text: `Error: ${e instanceof Error ? e.message : e}` }] };
@@ -117,6 +118,7 @@ Args:
     description: `跨主模型與所有 Revit 連結彙總房間面積（唯讀）：依來源模型 × 樓層分組的間數與面積（m²，房間淨面積），並列出單間面積 ≥ flagM2 的房間（常是邊界未封閉外溢），附排除這些房間後的總面積、未放置／未封閉間數。做跨棟面積總表、檢查連結房間時用。`,
     inputSchema: z.object({
       level: z.string().optional().describe("樓層名稱關鍵字"),
+      levelExact: z.boolean().default(false).describe("樓層名稱完全相符（否則是包含，例如 5FL 會含 15FL、B5FL）"),
       source: z.string().optional().describe("來源模型名稱關鍵字（主模型叫「本模型」）"),
       flagM2: z.number().positive().default(5000).describe("單間面積超過多少 m² 要標出"),
       includeHost: z.boolean().default(true).describe("是否包含主模型自己的房間"),
@@ -126,6 +128,7 @@ Args:
     try {
       const q: Record<string, string> = { flagM2: String(a.flagM2), includeHost: String(a.includeHost) };
       if (a.level) q.level = a.level;
+      if (a.levelExact) q.levelExact = "true";
       if (a.source) q.source = a.source;
       const r = await revitRequest<unknown>("get", "/rooms/linked/summary", q);
       let text = "```json\n" + JSON.stringify(r, null, 2) + "\n```";
