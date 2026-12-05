@@ -45,7 +45,9 @@ const live = new Map(tools.map((t) => [t.name, t]));
 const declared = new Map(manifest.tools.map((t) => [t.name, t]));
 
 // 這兩支是 MCP 端的多實例探測工具，刻意不對應任何 addin 路由，不在 manifest 內。
-const EXPECTED_EXTRA = new Set(["revit_list_instances", "revit_use_instance", "revit_toolsets"]);
+// revit_apply_table、revit_save_pipeline_button 是 MCP 端組合工具（呼叫既有路由），也不在 manifest 內。
+const EXPECTED_EXTRA = new Set(["revit_list_instances", "revit_use_instance", "revit_toolsets",
+  "revit_apply_table", "revit_save_pipeline_button"]);
 
 const missing = [...declared.keys()].filter((n) => !live.has(n));
 const extra = [...live.keys()].filter((n) => !declared.has(n) && !EXPECTED_EXTRA.has(n));
@@ -94,6 +96,8 @@ for (const [name, d] of declared) {
   // 參數名：manifest 的 properties ＋（非唯讀時）targetGuard 注入的 document
   const want = new Set(Object.keys(d.input_schema?.properties ?? {}));
   if (d.readOnly === false) want.add("document");
+  // 非唯讀工具另有 confirmGuard 注入的 confirm（大量／破壞性修改的確認碼）
+  if (d.readOnly === false) want.add("confirm");
   const got = new Set(Object.keys(t.inputSchema?.properties ?? {}));
   for (const p of want) if (!got.has(p)) shapeWrong.push(`${name}: 少了參數 ${p}`);
   // 唯讀工具可以帶 document 指定目標檔（INSTRUCTIONS：查詢工具也一律帶 document），不算多出

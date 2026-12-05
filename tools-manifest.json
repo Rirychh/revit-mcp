@@ -12059,6 +12059,104 @@
           "steps"
         ]
       }
+    },
+    {
+      "name": "revit_get_parameter_values",
+      "method": "POST",
+      "route": "/parameters/values",
+      "summary": "唯讀：依品類批次讀元件參數的顯示值（可限定樓層），實例參數優先、找不到才讀類型參數。給表格比對、批次檢查用。",
+      "readOnly": true,
+      "destructive": false,
+      "exposedTo": [
+        "mcp",
+        "panel"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_get_parameter_values",
+      "tsCoverage": "covered",
+      "notes": "2026-12 新增。revit_apply_table（MCP 端工具）用它建立「比對值 → 元件 id」對照。",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "categories": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "品類，例如 Doors、Windows、OST_Rooms"
+          },
+          "parameters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "要讀的參數名稱"
+          },
+          "levelName": {
+            "type": "string",
+            "description": "只取這個樓層"
+          },
+          "limit": {
+            "type": "integer",
+            "default": 20000,
+            "description": "最多幾個元件"
+          }
+        },
+        "required": [
+          "categories",
+          "parameters"
+        ]
+      }
+    },
+    {
+      "name": "revit_export_viewer",
+      "method": "POST",
+      "route": "/export/viewer-mesh",
+      "summary": "唯讀：把元件三角網格（mm）與參數寫成 JSON，MCP 端再包成可離線開啟的網頁 3D 檢視器（點元件看參數）。",
+      "readOnly": true,
+      "destructive": false,
+      "exposedTo": [
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_export_viewer",
+      "tsCoverage": "covered",
+      "notes": "2026-12 新增。add-in 只寫 model.json；index.html 由 MCP 端產生並內嵌資料。maxTriangles 預設 150 萬。",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "output": {
+            "type": "string",
+            "description": "model.json 的完整路徑（MCP 端自動給）"
+          },
+          "viewId": {
+            "type": "integer",
+            "description": "3D 視圖 id；只輸出該視圖看得到的元件"
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "品類；省略用常見實體品類"
+          },
+          "parameters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "每個元件附哪些參數；省略附有值的實例參數"
+          },
+          "maxTriangles": {
+            "type": "integer",
+            "default": 1500000,
+            "description": "三角形上限"
+          }
+        },
+        "required": [
+          "output"
+        ]
+      }
     }
   ]
 }

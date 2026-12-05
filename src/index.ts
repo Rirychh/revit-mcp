@@ -53,6 +53,10 @@ import { registerProjectTools }  from "./tools/project.js";
 import { registerStairsSweepTools } from "./tools/stairsSweep.js";
 import { registerTypesAreasTools } from "./tools/typesAreas.js";
 import { registerPipelineTools } from "./tools/pipeline.js";
+import { registerPipelineButtonTools } from "./tools/pipelineButton.js";
+import { registerTableTools }    from "./tools/table.js";
+import { registerViewerTools }   from "./tools/viewer.js";
+import { installConfirmGuard }   from "./services/confirmGuard.js";
 import { installMetaMode }    from "./services/metaMode.js";
 import { installAuditContext }   from "./services/audit.js";
 
@@ -67,6 +71,9 @@ const INSTRUCTIONS = [
   "絕不用 Stop-Process／taskkill／CloseMainWindow 之類對所有 Revit 行程下手；要關檔用 revit_close_document 只關自己的檔，要結束 Revit 行程時只針對自己啟動的那個 pid，且先存檔並向使用者確認。",
   "部署新版 add-in 需要所有 Revit 都關閉（DLL 會被鎖），這要先請使用者協調所有使用中的 Revit，不可自行關閉別人的 Revit。",
   "刪除、清除、關檔、同步中央這類動作執行前先跟使用者確認。",
+  "大量或破壞性修改（刪除／取代類工具、影響超過門檻〔預設 50〕個元件）的預檢結果會附確認碼；先把預檢結果給使用者看，同意後 apply=true 並帶 confirm 碼。沒有碼的 apply 會被擋下並自動改跑預檢。",
+  "與中央同步後 Revit 會清除復原紀錄（Ctrl+Z 回不到同步前）；同步前提醒使用者，必要時先核對本機寫入稽核紀錄。",
+  "表格（Excel／CSV）的值要填進元件參數：用 revit_apply_table。確定可重複使用的串接：用 revit_save_pipeline_button 存成 pyRevit 按鈕。要給人看模型與參數的網頁：revit_export_viewer。",
   "工具分組載入：找不到需要的 revit_* 工具時，用 revit_toolsets 看分組並開啟對應的組。",
   "回報「仍在執行」或逾時的修改不要重送；先用查詢工具確認模型狀態。",
   "需要連續好幾個會改模型的呼叫（例如建好再標註、建好再設參數）時，用 revit_run_pipeline 串成一次：先 apply=false 預檢，確認後 apply=true；整組在 Revit 復原清單只占一筆。",
@@ -80,6 +87,8 @@ const server = new McpServer(
 
 // 最內層：工具執行期間記下工具名稱，供寫入稽核紀錄使用（services/audit.ts）
 installAuditContext(server);
+// 稽核之外、多 Revit 防呆之內：大量／破壞性修改要確認碼（services/confirmGuard.ts）
+installConfirmGuard(server);
 // 必須在註冊工具前：會改模型的工具一律加 document 參數與多 Revit 防呆
 installTargetGuard(server);
 // 在 targetGuard 外層：先整理描述（Args 搬進參數說明、加相近工具），再交給 targetGuard
@@ -95,6 +104,8 @@ group("core", () => {
   registerDocTools(server);
   registerExtraOpsTools(server);
   registerPipelineTools(server);
+  registerPipelineButtonTools(server);
+  registerTableTools(server);
 });
 group("modeling", () => {
   registerBuildTools(server);
@@ -122,7 +133,7 @@ group("qc", () => {
 });
 group("mep",    () => registerMepTools(server));
 group("site",   () => { registerSiteTools(server); registerLinkedTools(server); });
-group("export", () => registerExportTools(server));
+group("export", () => { registerExportTools(server); registerViewerTools(server); });
 
 // 依 REVIT_MCP_TOOLSETS 決定啟動時開哪些組，並註冊 revit_toolsets
 finishToolsets(server);
