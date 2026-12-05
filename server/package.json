@@ -6,19 +6,24 @@
   "main": "dist/index.js",
   "scripts": {
     "start": "node dist/index.js",
-    "dev":   "tsx watch src/index.ts",
+    "dev": "tsx watch src/index.ts",
     "build": "tsc",
-    "clean": "rm -rf dist"
+    "clean": "rm -rf dist",
+    "budget": "node schema_budget.mjs",
+    "eval": "node eval/run_eval.mjs"
   },
-  "engines": { "node": ">=18" },
+  "engines": {
+    "node": ">=18"
+  },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.6.1",
     "axios": "^1.7.9",
-    "zod":   "^3.23.8"
+    "zod": "^3.23.8"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
-    "tsx":         "^4.19.2",
-    "typescript":  "^5.7.2"
+    "js-tiktoken": "^1.0.21",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
   }
 }

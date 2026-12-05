@@ -1,0 +1,30 @@
+{
+  "note": "每個對話開始時工具定義的 token 預算（o200k_base）。node schema_budget.mjs 量測；超過上限 CI 失敗。上限調整要寫理由在 reason。",
+  "tokenizer": "o200k_base",
+  "modes": {
+    "full": {
+      "maxTotal": 66600,
+      "maxPerTool": 1600,
+      "reason": "完整模式約 170 支工具，上限 = 目前量測值 +5% 餘裕，防止描述越寫越長",
+      "baseline": {
+        "count": 168,
+        "total": 63394,
+        "toolTokens": 63085,
+        "instrTokens": 309
+      }
+    },
+    "meta": {
+      "maxTotal": 3000,
+      "maxPerTool": 800,
+      "maxCount": 12,
+      "reason": "精簡模式目標：常駐工具保持在 Forma 等級（數千 tokens 內）",
+      "baseline": {
+        "count": 10,
+        "total": 2748,
+        "toolTokens": 2439,
+        "instrTokens": 309
+      }
+    }
+  },
+  "measuredAt": "2026-12-04"
+}

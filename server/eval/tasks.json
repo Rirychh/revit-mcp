@@ -1,0 +1,79 @@
+{
+  "version": 1,
+  "note": "Revit MCP 評測任務。座標都放在 (100000, 100000) mm 附近，避開模型原有內容。write 任務一律用 delta 檢查確認模型真的變了。{level} 在執行前換成模型第一個樓層名稱。",
+  "tasks": [
+    {
+      "id": "read-level-count",
+      "kind": "read",
+      "prompt": "這個 Revit 模型總共有幾個樓層（標高）？最後一行只回「答案：N」。",
+      "checks": [
+        { "kind": "answer", "op": "matches", "from": { "tool": "revit_list_levels", "args": { "response_format": "json" }, "path": "levels.length", "pattern": "答案[：:]\\s*{value}\\b" } }
+      ]
+    },
+    {
+      "id": "read-wall-count",
+      "kind": "read",
+      "prompt": "「{level}」這層有幾面牆？最後一行只回「答案：N」。",
+      "checks": [
+        { "kind": "answer", "op": "matches", "from": { "tool": "revit_list_elements", "args": { "category": "Walls", "levelName": "{level}", "limit": 1, "response_format": "json" }, "path": "total", "pattern": "答案[：:]\\s*{value}\\b" } }
+      ]
+    },
+    {
+      "id": "read-door-count",
+      "kind": "read",
+      "prompt": "整個模型有幾扇門？最後一行只回「答案：N」。",
+      "checks": [
+        { "kind": "answer", "op": "matches", "from": { "tool": "revit_list_elements", "args": { "category": "Doors", "limit": 1, "response_format": "json" }, "path": "total", "pattern": "答案[：:]\\s*{value}\\b" } }
+      ]
+    },
+    {
+      "id": "write-rect-walls",
+      "kind": "write",
+      "prompt": "在「{level}」畫一圈 6000×4000 mm 的矩形外牆，左下角在 (100000, 100000) mm，牆高 3000 mm。",
+      "checks": [
+        { "kind": "delta", "tool": "revit_list_elements", "args": { "category": "Walls", "levelName": "{level}", "limit": 1, "response_format": "json" }, "path": "total", "op": "==", "expect": 4 }
+      ]
+    },
+    {
+      "id": "write-grids",
+      "kind": "write",
+      "prompt": "在 x = 110000、116000、122000 mm 各畫一條南北向軸線，從 y = 108000 到 y = 120000 mm，名稱依序 EV1、EV2、EV3。",
+      "checks": [
+        { "kind": "delta", "tool": "revit_list_elements", "args": { "category": "Grids", "limit": 1, "response_format": "json" }, "path": "total", "op": "==", "expect": 3 }
+      ]
+    },
+    {
+      "id": "write-floor",
+      "kind": "write",
+      "prompt": "在「{level}」建一片 5000×5000 mm 的方形樓板，左下角在 (130000, 100000) mm。",
+      "checks": [
+        { "kind": "delta", "tool": "revit_list_elements", "args": { "category": "Floors", "levelName": "{level}", "limit": 1, "response_format": "json" }, "path": "total", "op": "==", "expect": 1 }
+      ]
+    },
+    {
+      "id": "write-columns",
+      "kind": "write",
+      "prompt": "在 (140000,100000)、(146000,100000)、(140000,106000)、(146000,106000) mm 四個點放圓柱，直徑 600 mm，從標高 0 到 3000 mm。",
+      "checks": [
+        { "kind": "delta", "tool": "revit_list_elements", "args": { "categories": "Columns,StructuralColumns,GenericModel", "minX": 139000, "minY": 99000, "maxX": 147000, "maxY": 107000, "limit": 1, "response_format": "json" }, "path": "total", "op": "==", "expect": 4 }
+      ]
+    },
+    {
+      "id": "write-level",
+      "kind": "write",
+      "prompt": "新增一個樓層，名稱「EVAL-RF」，標高 45000 mm。",
+      "checks": [
+        { "kind": "delta", "tool": "revit_list_levels", "args": { "response_format": "json" }, "path": "levels.length", "op": "==", "expect": 1 }
+      ]
+    },
+    {
+      "id": "write-wall-and-door",
+      "kind": "write",
+      "prompt": "在「{level}」從 (150000, 100000) 到 (155000, 100000) mm 畫一面高 3000 mm 的牆，再在這面牆正中間放一扇門（用模型裡現有的任何門類型）。",
+      "checks": [
+        { "kind": "delta", "tool": "revit_list_elements", "args": { "category": "Walls", "levelName": "{level}", "limit": 1, "response_format": "json" }, "path": "total", "op": "==", "expect": 1 },
+        { "kind": "delta", "tool": "revit_list_elements", "args": { "category": "Doors", "limit": 1, "response_format": "json" }, "path": "total", "op": "==", "expect": 1 }
+      ]
+    }
+  ]
+}
