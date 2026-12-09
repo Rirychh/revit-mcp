@@ -337,4 +337,114 @@ Workshared models: the property line must be editable by you. Only sketched prop
     }).strict(),
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
   }, async (a) => { try { return ok(await revitRequest<Any>("post", "/site/property-line/edit", undefined, a, LONG)); } catch (e) { return errOut(e); } });
+  // ── revit_sweep_solid ──────────────────────────────────────────────────
+  server.registerTool("revit_sweep_solid", {
+    title: "Sweep a closed profile along a path (DirectShape)",
+    description: `Sweep a closed profile along a path and create it as a DirectShape (category Floors by default). Use it to rebuild an in-place sweep (stands, curbs, bowls) with a new profile, since the Revit API cannot edit in-place families.
+Profile: profile [[u,v],...] in mm (one loop, or [[[u,v],...],...] for several), u = horizontal and perpendicular to the path, v = up, origin = path start; or profileFamily "Family: Type" to read a loaded profile family.
+Path: pathPoints [[x,y,z?],...] mm internal coordinates (pathZMm when z is omitted), or pathCurveIds of model/detail lines (chained by endpoints, 1 mm tolerance).
+side left|right picks which side of the travel direction +u points to; reverse flips the path; offsetUMm/offsetVMm shift the profile.
+If the whole path cannot be swept (sharp polyline corners), each segment is swept and unioned; when the union fails the solids stay separate and warnings say so.
+apply=false (default) only builds the geometry and reports volume and z range; apply=true creates the DirectShape. The original element is not touched.`,
+    inputSchema: z.object({
+      document: docArg,
+      profile: z.array(z.any()).optional().describe("[[u,v],...] mm, or a list of loops"),
+      profileFamily: z.string().optional().describe("\"Family: Type\" of a loaded profile family; used when profile is omitted"),
+      pathPoints: z.array(z.array(z.number()).min(2).max(3)).min(2).optional(),
+      pathZMm: z.number().optional().describe("Elevation for pathPoints without z (mm)"),
+      pathCurveIds: z.array(z.number().int()).optional(),
+      side: z.enum(["left", "right"]).default("left"),
+      reverse: z.boolean().default(false),
+      offsetUMm: z.number().default(0),
+      offsetVMm: z.number().default(0),
+      category: z.enum(["Floors", "GenericModel", "Stairs", "Roofs", "Walls"]).default("Floors"),
+      name: z.string().optional(),
+      apply: z.boolean().default(false).describe("false = compute only, true = create"),
+    }).strict(),
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  }, async (a) => { try { return ok(await revitRequest<Any>("post", "/model/sweep-solid", undefined, a, LONG)); } catch (e) { return errOut(e); } });
+  // ── revit_element_edges ────────────────────────────────────────────────
+  server.registerTool("revit_element_edges", {
+    title: "Read the solid edges of an element (read-only)",
+    description: `Read the real geometry edges of any element, including in-place families that the API cannot edit, so their lines can be reused (for example as the path of revit_build_sweep_family).
+Filters: zMinMm/zMaxMm (edge touches that elevation band), horizontalOnly, minLengthMm, and a plan box minX/minY/maxX/maxY (an edge counts when one end is inside). Returns start/end (mid for curves) in mm internal coordinates, plus the element bounding box.`,
+    inputSchema: z.object({
+      document: docArg,
+      elementId: z.number().int(),
+      zMinMm: z.number().optional(),
+      zMaxMm: z.number().optional(),
+      horizontalOnly: z.boolean().default(false),
+      minLengthMm: z.number().default(0),
+      minX: z.number().optional(), minY: z.number().optional(), maxX: z.number().optional(), maxY: z.number().optional(),
+      limit: z.number().int().min(1).max(2000).default(300),
+    }).strict(),
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  }, async (a) => { try { return ok(await revitRequest<Any>("post", "/elements/edges", undefined, a, LONG)); } catch (e) { return errOut(e); } });
+
+  // ── revit_build_sweep_family ───────────────────────────────────────────
+  server.registerTool("revit_build_sweep_family", {
+    title: "Build a loadable sweep family (Generic Model) along a path",
+    description: `Create a loadable Generic Model family whose sweep follows a path in project coordinates and uses a profile family (.rfa), save it as folder\\name.rfa, load it and place one instance at the project origin on levelName.
+Use it to replace an in-place sweep (stands, curbs) so that later profile changes can be made with revit_set_sweep_profile instead of the in-place editor.
+pathPoints [[x,y],...] mm internal coordinates at pathZMm (project elevation); the profile sits at the path start. profileAngleDeg / flipHorizontal / flipVertical set the sweep's profile orientation when Revit exposes those parameters (warnings say otherwise).
+levelName defaults to the level nearest elevation 0; the family geometry is offset so it lands at pathZMm. Template defaults to 公制一般模型.rft / Metric Generic Model.rft.
+apply=false (default) builds the sweep in a throwaway family document and rolls it back; nothing is saved or loaded.`,
+    inputSchema: z.object({
+      document: docArg,
+      name: z.string().min(1).describe("Family name = file name"),
+      folder: z.string().optional().describe("Folder for the .rfa; default %TEMP%\\mcp_sweep_families"),
+      profileFamilyPath: z.string().min(5),
+      pathPoints: z.array(z.array(z.number()).length(2)).min(2),
+      pathZMm: z.number().default(0),
+      levelName: z.string().optional(),
+      template: z.string().optional(),
+      profileAngleDeg: z.number().optional(),
+      flipHorizontal: z.boolean().optional(),
+      flipVertical: z.boolean().optional(),
+      place: z.boolean().default(true),
+      apply: z.boolean().default(false),
+    }).strict(),
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  }, async (a) => { try { return ok(await revitRequest<Any>("post", "/families/sweep/build", undefined, a, LONG)); } catch (e) { return errOut(e); } });
+
+  // ── revit_set_sweep_profile ────────────────────────────────────────────
+  server.registerTool("revit_set_sweep_profile", {
+    title: "Replace the profile of sweeps in a loadable family",
+    description: `Open a loadable family of the project, replace the profile of its sweeps with profileFamilyPath (.rfa), optionally set profileAngleDeg / flipHorizontal / flipVertical, and reload the family keeping project parameter values.
+sweepIds limits which sweeps change (ids inside the family, listed in the result). In-place families are refused: the Revit API cannot edit them; rebuild them first with revit_build_sweep_family.
+apply=false (default) tries the change and rolls it back, reporting before/after profile names.`,
+    inputSchema: z.object({
+      document: docArg,
+      familyName: z.string().min(1),
+      profileFamilyPath: z.string().optional(),
+      sweepIds: z.array(z.number().int()).optional(),
+      profileAngleDeg: z.number().optional(),
+      flipHorizontal: z.boolean().optional(),
+      flipVertical: z.boolean().optional(),
+      apply: z.boolean().default(false),
+    }).strict(),
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+  }, async (a) => { try { return ok(await revitRequest<Any>("post", "/families/sweep/profile", undefined, a, LONG)); } catch (e) { return errOut(e); } });
+  // ── revit_create_extrusion_roof ────────────────────────────────────────
+  server.registerTool("revit_create_extrusion_roof", {
+    title: "Extrusion roofs along a polyline (stepped stands, folded plates)",
+    description: `For each straight segment of pathPoints, create one extrusion roof: the open profile sits in a vertical plane at the segment start, perpendicular to the segment, and is extruded along the whole segment.
+Use it for stepped stands or folded plates that walls must attach their tops to (walls cannot attach to Generic Model families).
+pathPoints [[x,y],...] mm internal coordinates at pathZMm; profile [[u,v],...] mm open polyline = roof top surface, u positive = right-hand side of the travel direction, v up from pathZMm. Roof thickness comes from roofType.
+extendStartMm / extendEndMm lengthen each segment at both ends (for corners). cutOutline trims every roof to the outside of a plan polygon (vertical opening), which removes the overruns where segments meet at an angle. levelName defaults to the level nearest pathZMm.
+apply=false (default) builds and rolls back; any failure rolls back everything.`,
+    inputSchema: z.object({
+      document: docArg,
+      pathPoints: z.array(z.array(z.number()).length(2)).min(2),
+      profile: z.array(z.array(z.number()).length(2)).min(2),
+      pathZMm: z.number().default(0),
+      levelName: z.string().optional(),
+      roofType: z.string().optional(),
+      extendStartMm: z.number().default(0),
+      extendEndMm: z.number().default(0),
+      cutOutline: z.array(z.array(z.number()).length(2)).min(3).optional().describe("Plan polygon (mm); the part of each roof inside it is removed with a vertical opening, e.g. the field side of the stand front edge"),
+      apply: z.boolean().default(false),
+    }).strict(),
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  }, async (a) => { try { return ok(await revitRequest<Any>("post", "/model/extrusion-roof", undefined, a, LONG)); } catch (e) { return errOut(e); } });
 }

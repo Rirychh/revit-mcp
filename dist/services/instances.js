@@ -1,4 +1,5 @@
 import axios from "axios";
+import { execSync } from "child_process";
 import { PORT_RANGE_START, PORT_RANGE_COUNT, PINNED_PORT, PROBE_TIMEOUT_MS, } from "../constants.js";
 import { authHeaders, invalidateToken, tokenFilePath } from "./token.js";
 /**
@@ -139,6 +140,22 @@ export function describeInstance(i) {
  *  - 只找到一個 → 自動選它
  *  - 找到多個 → 丟出錯誤並列出選項，請先用 revit_use_instance 指定
  */
+/**
+ * 沒有任何埠在聽時，看 Revit.exe 是否其實有在跑。
+ * add-in 在 Revit 第一次 Idling 才啟動 HTTP server，開檔時的強制回應對話框
+ * （未分析的參考、未簽署增益集、本端變更未同步…）會讓 Idling 不觸發。
+ */
+export function revitProcessHint() {
+    try {
+        if (process.platform !== "win32")
+            return "";
+        const out = execSync('tasklist /FI "IMAGENAME eq Revit.exe" /NH', { encoding: "utf8", timeout: 5000, windowsHide: true });
+        if (/Revit\.exe/i.test(out))
+            return "Revit.exe 有在執行，但 add-in 還沒開始監聽：通常是開檔時的對話框擋住（未分析的參考、未簽署增益集、本端變更未同步等），或模型還在開啟／載入連結。請切到 Revit 處理對話框後再試。";
+    }
+    catch { /* 讀不到就不提示 */ }
+    return "";
+}
 export async function resolvePort() {
     const current = getSelectedPort();
     if (current !== null)
@@ -146,7 +163,7 @@ export async function resolvePort() {
     const found = await discoverInstances();
     if (found.length === 0) {
         throw new Error(`找不到執行中的 Revit（已掃描 ${PORT_RANGE_START}-${PORT_RANGE_START + PORT_RANGE_COUNT - 1}）。` +
-            `請確認 Revit 已開啟且 RevitMcpAddin 已載入。`);
+            `請確認 Revit 已開啟且 RevitMcpAddin 已載入。` + (revitProcessHint() ? "\n" + revitProcessHint() : ""));
     }
     if (found.every((i) => i.authFailed)) {
         throw new Error(`Revit 有開著（port ${found.map((i) => i.port).join(", ")}），但認證失敗（401/403）。` +

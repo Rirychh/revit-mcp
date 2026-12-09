@@ -67,6 +67,13 @@ export function installToolsets(server) {
         return tool;
     };
 }
+/** 工具屬於哪一組（精簡模式查找用）；沒有分組回傳 undefined。 */
+export function toolGroupOf(name) {
+    for (const [g, m] of byGroup)
+        if (m.has(name))
+            return g;
+    return undefined;
+}
 /** 在 group 之下註冊一批工具。 */
 export function group(name, register) {
     const prev = current;

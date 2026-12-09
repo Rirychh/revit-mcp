@@ -219,6 +219,26 @@ Args:
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
   }, call("/views/clear-overrides"));
 
+  server.registerTool("revit_set_view_overrides", {
+    title: "Set element overrides in view",
+    description: `設定視圖中指定元件的圖形覆寫：halftone（淡顯）與 lineColor（投影／切割線色）。只改這個視圖，保留元件原有的其他覆寫。
+例：當層沒有樓板範圍的牆、柱改淡顯。要還原用 revit_clear_view_overrides。
+apply=false（預設）只預檢；apply=true 執行。
+Args:
+  - viewId: 視圖 id（省略 = 作用中視圖）
+  - ids: 元件 id
+  - halftone: true 淡顯／false 取消
+  - lineColor: [r,g,b]
+  - apply: false = 預檢；true = 執行`,
+    inputSchema: z.object({
+      viewId: z.number().int().optional(),
+      ids: z.array(z.number().int()).min(1),
+      halftone: z.boolean().optional(),
+      lineColor: z.array(z.number().int().min(0).max(255)).length(3).optional(),
+      apply: z.boolean().default(false),
+    }).strict(), annotations: W,
+  }, call("/views/set-overrides"));
+
   server.registerTool("revit_load_families", {
     title: "Load families from .rfa",
     description: `從 .rfa 檔載入族群到作用中專案。可給檔案清單或資料夾（只取該層，略過 *.0001.rfa 備份檔），一次最多 200 個。

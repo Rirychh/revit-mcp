@@ -23,13 +23,13 @@ export function registerStairsSweepTools(server: McpServer): void {
 
   server.registerTool("revit_create_stairs", {
     title: "Create stairs",
-    description: "建立組合樓梯：baseLevel、topLevel（樓層名稱）；startMm＝第一跑起點的中心線位置 [x,y]（mm）；directionDeg＝第一跑上樓方向（0＝+X、90＝+Y）。\nshape：straight 直跑、L（第一跑後經方形平台轉 90°）、U（經平台迴轉 180°，gapMm＝兩跑之間的間距）；turn left／right＝轉向。\n級數依樓高與樓梯類型的最大級高自動計算；firstRunRisers 指定第一跑級數（L／U）；treadDepthMm 級深（省略用類型的最小級深）；widthMm 梯段寬（預設 1200）。\nRevit 建樓梯時會依專案設定自動加欄杆：railingType 把欄杆換成指定類型；railings=false 刪掉欄杆；railings=true 時若沒有欄杆會補上。apply=false（預設）只預檢；任何錯誤整批回滾。",
+    description: "建立組合樓梯：baseLevel、topLevel（樓層名稱）；startMm＝第一跑起點的中心線位置 [x,y]（mm）；directionDeg＝第一跑上樓方向（0＝+X、90＝+Y）。\nshape：straight 直跑、I（直跑中間加平台，firstRunRisers＝第一跑級數，landingDepthMm＝平台深度）、L（第一跑後經方形平台轉 90°）、U（經平台迴轉 180°，gapMm＝兩跑之間的間距）；turn left／right＝轉向。\n級數依樓高與樓梯類型的最大級高自動計算；firstRunRisers 指定第一跑級數（L／U）；treadDepthMm 級深（省略用類型的最小級深）；widthMm 梯段寬（預設 1200）。\nRevit 建樓梯時會依專案設定自動加欄杆：railingType 把欄杆換成指定類型；railings=false 刪掉欄杆；railings=true 時若沒有欄杆會補上。apply=false（預設）只預檢；任何錯誤整批回滾。",
     inputSchema: z.object({
       "baseLevel": z.string().describe("底部樓層"),
       "topLevel": z.string().describe("頂部樓層"),
       "startMm": z.array(z.number()).min(2).max(2).describe("[x, y]（mm）"),
       "directionDeg": z.number().describe("第一跑上樓方向（度，0＝+X）").default(0),
-      "shape": z.enum(["straight", "L", "U"]).describe("樓梯形狀").default("straight"),
+      "shape": z.enum(["straight", "I", "L", "U"]).describe("樓梯形狀（I＝直跑中間加平台，兩跑同方向）").default("straight"),
       "turn": z.enum(["left", "right"]).describe("L／U 的轉向").default("left"),
       "widthMm": z.number().describe("梯段寬 mm").default(1200),
       "firstRunRisers": z.number().int().describe("第一跑級數（L／U）").optional(),

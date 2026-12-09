@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { ResponseFormat, PINNED_PORT } from "../constants.js";
 import { revitRequest } from "../services/revitClient.js";
-import { discoverInstances, getSelectedPort, setSelectedPort, describeInstance, } from "../services/instances.js";
+import { discoverInstances, getSelectedPort, setSelectedPort, describeInstance, revitProcessHint, } from "../services/instances.js";
 export function registerInstanceTools(server) {
     // ── revit_list_instances ─────────────────────────────────────────────────
     server.registerTool("revit_list_instances", {
@@ -29,7 +29,7 @@ Args:
                 };
             }
             const text = instances.length === 0
-                ? "找不到執行中的 Revit（或 add-in 未載入）。"
+                ? "找不到執行中的 Revit（或 add-in 未載入）。" + (revitProcessHint() ? "\n" + revitProcessHint() : "")
                 : [
                     `# 執行中的 Revit 實例 (${instances.length})`,
                     PINNED_PORT !== null ? `\n> 已由 REVIT_PORT 釘死在 ${PINNED_PORT}\n` : "",

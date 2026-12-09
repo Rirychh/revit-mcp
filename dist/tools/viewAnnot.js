@@ -183,11 +183,18 @@ export function registerViewAnnotTools(server) {
     } });
     server.registerTool("revit_add_filled_regions", {
         title: "Add filled regions",
-        description: "畫填滿區域：regions 每個是封閉折線（座標用視圖平面 uv（mm）：u＝視圖右方、v＝視圖上方；平面視圖的 uv 就是模型 X、Y，圖紙上是圖紙 mm。），regionType 填滿區域類型名稱。apply=false（預設）只預檢並列出可用類型。",
+        description: "畫填滿區域：regions 每個是封閉折線，或 {outer, holes} 外框加挖空（例：白色區域挖掉樓板範圍，遮住沒有樓板的部分）。座標用視圖平面 uv（mm）：u＝視圖右方、v＝視圖上方；平面視圖的 uv 就是模型 X、Y，圖紙上是圖紙 mm。regionType 填滿區域類型名稱；lineStyle 邊界線型（例 \"<不可見線>\"）。apply=false（預設）只預檢並列出可用類型。",
         inputSchema: z.object({
             "viewId": z.number().int().describe("視圖 id"),
-            "regions": z.array(z.array(z.array(z.number()).min(2).max(2).describe("[u, v]")).min(3).describe("封閉折線 [[u,v],...]（視圖平面座標 mm）")).min(1).describe("區域"),
+            "regions": z.array(z.union([
+                z.array(z.array(z.number()).min(2).max(2).describe("[u, v]")).min(3).describe("封閉折線 [[u,v],...]（視圖平面座標 mm）"),
+                z.object({
+                    "outer": z.array(z.array(z.number()).min(2).max(2)).min(3).describe("外框 [[u,v],...]"),
+                    "holes": z.array(z.array(z.array(z.number()).min(2).max(2)).min(3)).describe("挖空的封閉折線，不可互相重疊或超出外框").optional(),
+                }).strict(),
+            ])).min(1).describe("區域"),
             "regionType": z.string().describe("填滿區域類型").optional(),
+            "lineStyle": z.string().describe("邊界線型名稱，例 \"<不可見線>\"；省略＝Revit 預設").optional(),
             "apply": z.boolean().describe("false＝預檢（不改模型），true＝執行").default(false),
         }).strict(), annotations: W,
     }, async (a) => { try {

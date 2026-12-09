@@ -3,6 +3,8 @@ import { revitRequest } from "../services/revitClient.js";
 import { applyArg, preflightResult } from "../services/preflight.js";
 /** 幾何一律 mm、專案座標。Revit 內部英呎換算在 add-in 端處理。 */
 const Pt = z.array(z.number()).length(2);
+/** 樓板迴圈頂點：[x,y] = 到下一點直線；[x,y,mx,my] = 到下一點畫弧線、通過 (mx,my)。 */
+const Vtx = z.array(z.number()).refine((a) => a.length === 2 || a.length === 4, "vertex must be [x,y] or [x,y,mx,my]");
 function skipBlock(skipped, limit = 15) {
     if (!skipped || skipped.length === 0)
         return "";
@@ -172,6 +174,7 @@ Args:
 Each floor takes an outer boundary plus any number of opening boundaries
 (inner loops are cut out of the slab — use them for atria / voids).
 Points are mm, project coordinates.
+Arcs: a vertex [x,y,mx,my] makes the segment from that vertex to the next a true arc through (mx,my) (use the arc's midpoint) — do not approximate arcs with many short lines. To follow existing walls exactly (arcs included) prefer revit_create_floor_from_walls.
 
 Setting thicknessMm duplicates the base floor type once and sets its core layer
 width, so all floors in the call share one clean type. Re-running with the same
@@ -189,8 +192,8 @@ Args:
             minSegmentMm: z.number().default(2),
             floors: z.array(z.object({
                 levelName: z.string().min(1),
-                outer: z.array(Pt).min(3),
-                openings: z.array(z.array(Pt).min(3)).optional(),
+                outer: z.array(Vtx).min(2),
+                openings: z.array(z.array(Vtx).min(2)).optional(),
                 heightOffsetMm: z.number().default(0),
             })).min(1),
             apply: applyArg,

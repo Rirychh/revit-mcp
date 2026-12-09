@@ -53,12 +53,15 @@ import { registerProjectTools }  from "./tools/project.js";
 import { registerStairsSweepTools } from "./tools/stairsSweep.js";
 import { registerTypesAreasTools } from "./tools/typesAreas.js";
 import { registerPipelineTools } from "./tools/pipeline.js";
+import { registerElevatorTools } from "./tools/elevator.js";
+import { registerAdaptiveTools } from "./tools/adaptive.js";
 import { registerPipelineButtonTools } from "./tools/pipelineButton.js";
 import { registerTableTools }    from "./tools/table.js";
 import { registerViewerTools }   from "./tools/viewer.js";
 import { installConfirmGuard }   from "./services/confirmGuard.js";
 import { installMetaMode }    from "./services/metaMode.js";
 import { installAuditContext }   from "./services/audit.js";
+import { applyPendingAddins, checkForUpdateInBackground } from "./services/autoUpdate.js";
 
 const INSTRUCTIONS = [
   "操作開著的 Autodesk Revit 模型。",
@@ -116,6 +119,8 @@ group("modeling", () => {
   registerEditTools(server);
   registerStairsSweepTools(server);
   registerTypesAreasTools(server);
+  registerElevatorTools(server);
+  registerAdaptiveTools(server);
 });
 group("drawing", () => {
   registerAnnotationTools(server);
@@ -141,9 +146,11 @@ finishToolsets(server);
 installMetaMode(server);
 
 async function main(): Promise<void> {
+  applyPendingAddins();               // 先前 Revit 開著沒換成的 add-in，Revit 關了就換上
   const transport = new StdioServerTransport();
   await server.connect(transport);
   console.error("[revit-mcp-server] Running via stdio — waiting for Claude...");
+  checkForUpdateInBackground();       // 背景比對分享區安裝包，有新版就換（下次重開生效）
 }
 
 main().catch((err) => {

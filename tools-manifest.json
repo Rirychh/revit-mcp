@@ -3,8 +3,8 @@
   "title": "Revit MCP tool manifest — single source of truth",
   "authority": "RevitHttpServer.Route() in RevitHttpServer.cs is the authoritative capability list. Every arm of that routing table has exactly one entry in tools[]. If you add a route, add an entry here in the same commit.",
   "naming": "Tool names follow the TypeScript MCP server (revit-mcp/src/tools/*.ts), because those are the names the user already calls from Claude Desktop. Where a route had no TS tool, a new name was coined in the same revit_<verb>_<noun> style.",
-  "routeArmCount": 188,
-  "toolCount": 197,
+  "routeArmCount": 196,
+  "toolCount": 200,
   "consumers": {
     "panel": "RevitMcpAddin Ai/RevitTools.cs — the Claude chat panel inside the Revit window. Loads this file as an embedded resource and generates its Anthropic tool definitions from it. Calls RevitHttpServer.Route() directly (in-process, via RevitApiExecutor/ExternalEvent) — it never goes over HTTP, so no token is involved.",
     "mcp": "revit-mcp/src/index.ts — the Node MCP server for Claude Desktop. Goes over authenticated HTTP. NOT yet generated from this manifest; see tsCoverage on each entry."
@@ -428,7 +428,7 @@
       "name": "revit_open_document",
       "method": "POST",
       "route": "/documents/open",
-      "summary": "開啟 .rvt（本機或 UNC 網路路徑）並設為作用中文件；已開啟則直接啟用。不需先開啟專案。",
+      "summary": "開啟 .rvt（本機或 UNC 網路路徑）並設為作用中文件；已開啟則直接啟用。中央檔預設先建新本機檔再開。不需先開啟專案。",
       "readOnly": false,
       "destructive": false,
       "exposedTo": [
@@ -438,7 +438,7 @@
       "pathParams": [],
       "tsTool": "revit_open_document",
       "tsCoverage": "covered",
-      "notes": "改變應用程式狀態（開啟並啟用文件），但不編輯模型內容。",
+      "notes": "改變應用程式狀態（開啟並啟用文件），但不編輯模型內容。中央檔：local=auto/new 建新本機檔（同名檔已存在則另建加時間戳的新檔），local=none 直接開中央檔。",
       "input_schema": {
         "type": "object",
         "properties": {
@@ -450,6 +450,105 @@
             "type": "boolean",
             "default": false,
             "description": "以「審核」模式開啟"
+          },
+          "local": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "new",
+              "none"
+            ],
+            "default": "auto",
+            "description": "中央檔：auto/new = 建新本機檔再開；none = 直接開中央檔"
+          },
+          "localPath": {
+            "type": "string",
+            "description": "新本機檔完整路徑；省略 = 我的文件\\{檔名}_{使用者}.rvt"
+          },
+          "localFolder": {
+            "type": "string",
+            "description": "新本機檔放的資料夾"
+          },
+          "overwriteLocal": {
+            "type": "boolean",
+            "default": false,
+            "description": "同名本機檔已存在時刪掉重建（開著時不刪）"
+          },
+          "worksets": {
+            "type": "string",
+            "enum": [
+              "all",
+              "none"
+            ],
+            "default": "all",
+            "description": "none = 工作集全部關閉開啟（省記憶體）"
+          }
+        },
+        "required": [
+          "path"
+        ]
+      }
+    },
+    {
+      "name": "revit_reload_latest",
+      "method": "POST",
+      "route": "/documents/reload-latest",
+      "summary": "工作共用本機檔「重新載入最新版本」：把中央檔上別人已同步的變更拉進本機，不送出自己的變更、不存檔。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_reload_latest",
+      "tsCoverage": "covered",
+      "notes": "拒絕非工作共用檔與中央檔本身。",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "document": {
+            "type": "string",
+            "description": "目標文件標題或路徑片段；省略 = 作用中文件"
+          }
+        },
+        "required": []
+      }
+    },
+    {
+      "name": "revit_save_as_central",
+      "method": "POST",
+      "route": "/documents/save-as-central",
+      "summary": "另存並設為中央檔（中央檔改名／搬位置）。apply=false 預檢；舊中央檔不動，存完後目前文件變成新中央檔本身。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_save_as_central",
+      "tsCoverage": "covered",
+      "notes": "拒絕非工作共用檔、族群檔、與舊中央同路徑；目標已存在需 overwrite=true。",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "document": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "overwrite": {
+            "type": "boolean",
+            "default": false
+          },
+          "maximumBackups": {
+            "type": "integer"
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false
           }
         },
         "required": [
@@ -3616,6 +3715,412 @@
       }
     },
     {
+      "name": "revit_sweep_solid",
+      "method": "POST",
+      "route": "/model/sweep-solid",
+      "summary": "沿路徑掃掠封閉輪廓，建成 DirectShape（預設樓板）；用來以新輪廓重建內建族群的掃掠（看台等）。apply=false 只計算幾何。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_sweep_solid",
+      "tsCoverage": "covered",
+      "notes": "Revit API 不能編輯內建族群；本工具不動原元件。折線轉角整條掃掠失敗時改逐段掃掠再聯集。",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "profile": {
+            "type": "array"
+          },
+          "profileFamily": {
+            "type": "string"
+          },
+          "pathPoints": {
+            "type": "array"
+          },
+          "pathZMm": {
+            "type": "number"
+          },
+          "pathCurveIds": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "side": {
+            "type": "string",
+            "enum": [
+              "left",
+              "right"
+            ]
+          },
+          "reverse": {
+            "type": "boolean"
+          },
+          "offsetUMm": {
+            "type": "number"
+          },
+          "offsetVMm": {
+            "type": "number"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "Floors",
+              "GenericModel",
+              "Stairs",
+              "Roofs",
+              "Walls"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "apply": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "name": "revit_create_extrusion_roof",
+      "method": "POST",
+      "route": "/model/extrusion-roof",
+      "summary": "沿折線每一直線段建一片擠出屋頂（剖面在段起點的垂直立面，往段方向擠出），用於階梯看台、折板，牆可附著。apply=false 只試做。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_create_extrusion_roof",
+      "tsCoverage": "covered",
+      "notes": "牆不能附著一般模型族群，看台改用屋頂。",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "pathPoints": {
+            "type": "array"
+          },
+          "profile": {
+            "type": "array"
+          },
+          "pathZMm": {
+            "type": "number"
+          },
+          "levelName": {
+            "type": "string"
+          },
+          "roofType": {
+            "type": "string"
+          },
+          "extendStartMm": {
+            "type": "number"
+          },
+          "extendEndMm": {
+            "type": "number"
+          },
+          "cutOutline": {
+            "type": "array"
+          },
+          "apply": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "name": "revit_element_edges",
+      "method": "POST",
+      "route": "/elements/edges",
+      "summary": "讀任何元件（含內建族群）的實體邊線，可依高程、水平、長度、平面範圍篩選。唯讀。",
+      "readOnly": true,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_element_edges",
+      "tsCoverage": "covered",
+      "notes": "內建族群可讀不可改；用來取掃掠路徑。",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "elementId": {
+            "type": "integer"
+          },
+          "zMinMm": {
+            "type": "number"
+          },
+          "zMaxMm": {
+            "type": "number"
+          },
+          "horizontalOnly": {
+            "type": "boolean"
+          },
+          "minLengthMm": {
+            "type": "number"
+          },
+          "minX": {
+            "type": "number"
+          },
+          "minY": {
+            "type": "number"
+          },
+          "maxX": {
+            "type": "number"
+          },
+          "maxY": {
+            "type": "number"
+          },
+          "limit": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "revit_build_sweep_family",
+      "method": "POST",
+      "route": "/families/sweep/build",
+      "summary": "建可載入的一般模型掃掠族群：沿專案座標路徑用輪廓族掃掠，存 .rfa、載入並放在專案原點。apply=false 只試做。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_build_sweep_family",
+      "tsCoverage": "covered",
+      "notes": "取代內建族群的掃掠，之後可用 revit_set_sweep_profile 換輪廓。",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "folder": {
+            "type": "string"
+          },
+          "profileFamilyPath": {
+            "type": "string"
+          },
+          "pathPoints": {
+            "type": "array"
+          },
+          "pathZMm": {
+            "type": "number"
+          },
+          "levelName": {
+            "type": "string"
+          },
+          "template": {
+            "type": "string"
+          },
+          "profileAngleDeg": {
+            "type": "number"
+          },
+          "flipHorizontal": {
+            "type": "boolean"
+          },
+          "flipVertical": {
+            "type": "boolean"
+          },
+          "place": {
+            "type": "boolean"
+          },
+          "apply": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "name": "revit_set_sweep_profile",
+      "method": "POST",
+      "route": "/families/sweep/profile",
+      "summary": "換掉專案中可載入族群裡掃掠的輪廓（可設角度／翻轉），保留專案參數值重新載入。apply=false 只試做。",
+      "readOnly": false,
+      "destructive": true,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_set_sweep_profile",
+      "tsCoverage": "covered",
+      "notes": "內建族群會被拒絕。",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "familyName": {
+            "type": "string"
+          },
+          "profileFamilyPath": {
+            "type": "string"
+          },
+          "sweepIds": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "profileAngleDeg": {
+            "type": "number"
+          },
+          "flipHorizontal": {
+            "type": "boolean"
+          },
+          "flipVertical": {
+            "type": "boolean"
+          },
+          "apply": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "name": "revit_build_adaptive_family",
+      "method": "POST",
+      "route": "/families/adaptive/build",
+      "summary": "用自適應樣板建族群：N 點分 rows 列、每列連 spline／polyline，Loft 成曲面／實體或單列 Cap 成面板；存 .rfa、可載入並放一個實例。apply=false 只試做。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_build_adaptive_family",
+      "tsCoverage": "covered",
+      "notes": "扭轉緞帶、帶狀量體、四點帷幕面板；點來源可用 revit_element_edges。",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "folder": {
+            "type": "string"
+          },
+          "pointsMm": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            }
+          },
+          "rows": {
+            "type": "integer"
+          },
+          "closedRows": {
+            "type": "boolean"
+          },
+          "curve": {
+            "type": "string"
+          },
+          "form": {
+            "type": "string"
+          },
+          "material": {
+            "type": "string"
+          },
+          "template": {
+            "type": "string"
+          },
+          "loadIntoProject": {
+            "type": "boolean"
+          },
+          "place": {
+            "type": "boolean"
+          },
+          "apply": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "pointsMm"
+        ]
+      }
+    },
+    {
+      "name": "revit_place_adaptive_components",
+      "method": "POST",
+      "route": "/families/adaptive/place",
+      "summary": "依點座標放自適應實例（點數與順序要跟族群一致），可設實例參數；整批一個交易，有失敗就全部回滾。apply=false 只試做。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_place_adaptive_components",
+      "tsCoverage": "covered",
+      "notes": "",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "familyName": {
+            "type": "string"
+          },
+          "typeName": {
+            "type": "string"
+          },
+          "instances": {
+            "type": "array"
+          },
+          "apply": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "familyName",
+          "instances"
+        ]
+      }
+    },
+    {
+      "name": "revit_adaptive_points",
+      "method": "POST",
+      "route": "/families/adaptive/points",
+      "summary": "讀自適應實例的放置點座標（mm，依點編號）。唯讀。",
+      "readOnly": true,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_adaptive_points",
+      "tsCoverage": "covered",
+      "notes": "",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "elementId": {
+            "type": "integer"
+          },
+          "elementIds": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          }
+        }
+      }
+    },
+    {
       "name": "revit_link_cad",
       "method": "POST",
       "route": "/links/cad",
@@ -4103,7 +4608,7 @@
       "name": "revit_move_link",
       "method": "POST",
       "route": "/links/move",
-      "summary": "移動單一 Revit 連結實例，並可取得共用座標／設定專案基準高程。apply=false 預檢。",
+      "summary": "移動單一 Revit 連結實例，或依共用座標放置（bySharedCoordinates）；並可取得共用座標／設定專案基準高程。apply=false 預檢。",
       "readOnly": false,
       "destructive": false,
       "exposedTo": [
@@ -4153,6 +4658,11 @@
           "setElevationM": {
             "type": "number",
             "description": "設定專案基準點高程（m）"
+          },
+          "bySharedCoordinates": {
+            "type": "boolean",
+            "default": false,
+            "description": "true＝依共用座標放置連結（等同 Revit「依共用座標」定位），忽略 dx/dy/dz"
           }
         }
       },
@@ -6525,6 +7035,60 @@
       }
     },
     {
+      "name": "revit_set_view_overrides",
+      "method": "POST",
+      "route": "/views/set-overrides",
+      "summary": "設定視圖中指定元件的覆寫：halftone 淡顯、lineColor 線色。只改這個視圖。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_clear_view_overrides",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "ported from Demolinator/revit-mcp-server (MIT) feature set; reimplemented in C#",
+      "notes": "ids 與 category 都省略會清掉視圖中所有元件覆寫，包括手動設定的。",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "viewId": {
+            "type": "integer"
+          },
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "minItems": 1
+          },
+          "halftone": {
+            "type": "boolean"
+          },
+          "lineColor": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 255
+            },
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
       "name": "revit_load_families",
       "method": "POST",
       "route": "/families/load",
@@ -8068,6 +8632,10 @@
                 "flipHand": {
                   "type": "boolean",
                   "description": "翻轉左右"
+                },
+                "level": {
+                  "type": "string",
+                  "description": "這一樘放在哪個樓層：只找高度涵蓋此樓層的牆，門放在該樓層"
                 }
               },
               "required": [
@@ -9005,7 +9573,7 @@
       "name": "revit_add_filled_regions",
       "method": "POST",
       "route": "/annotations/filled-regions",
-      "summary": "在 2D 視圖畫填滿區域（例如材料圖例、範圍示意），可指定填滿區域類型。apply=false 預檢。",
+      "summary": "在 2D 視圖畫填滿區域（例如材料圖例、範圍示意），可指定填滿區域類型。apply=false 預檢。 區域可帶 holes 挖空；lineStyle 指定邊界線型。",
       "readOnly": false,
       "destructive": false,
       "exposedTo": [
@@ -9026,22 +9594,63 @@
           },
           "regions": {
             "type": "array",
+            "minItems": 1,
+            "description": "區域：封閉折線 [[u,v],...]，或 {outer, holes} 外框加挖空（視圖平面座標 mm）",
             "items": {
-              "type": "array",
-              "items": {
-                "type": "array",
-                "items": {
-                  "type": "number"
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    },
+                    "minItems": 2,
+                    "maxItems": 2
+                  },
+                  "minItems": 3,
+                  "description": "封閉折線 [[u,v],...]（視圖平面座標 mm）"
                 },
-                "description": "[u, v]",
-                "minItems": 2,
-                "maxItems": 2
-              },
-              "description": "封閉折線 [[u,v],...]（視圖平面座標 mm）",
-              "minItems": 3
-            },
-            "description": "區域",
-            "minItems": 1
+                {
+                  "type": "object",
+                  "properties": {
+                    "outer": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {
+                          "type": "number"
+                        },
+                        "minItems": 2,
+                        "maxItems": 2
+                      },
+                      "minItems": 3,
+                      "description": "外框"
+                    },
+                    "holes": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "number"
+                          },
+                          "minItems": 2,
+                          "maxItems": 2
+                        },
+                        "minItems": 3
+                      },
+                      "description": "挖空的封閉折線，不可互相重疊或超出外框"
+                    }
+                  },
+                  "required": [
+                    "outer"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            }
           },
           "regionType": {
             "type": "string",
@@ -9051,6 +9660,10 @@
             "type": "boolean",
             "default": false,
             "description": "false＝預檢（不改模型），true＝執行"
+          },
+          "lineStyle": {
+            "type": "string",
+            "description": "邊界線型名稱，例 \"<不可見線>\"；省略＝Revit 預設"
           }
         },
         "required": [
@@ -10755,7 +11368,7 @@
       "name": "revit_schedule_settings",
       "method": "POST",
       "route": "/schedules/settings",
-      "summary": "明細表排序／群組、篩選、逐項列出、總計、隱藏欄位；不給設定＝讀目前設定。apply=false 預檢。",
+      "summary": "明細表排序／群組、篩選、逐項列出、總計、隱藏欄位、新增／移除欄位；不給設定＝讀目前設定與可加的欄位。apply=false 預檢。",
       "readOnly": false,
       "destructive": false,
       "exposedTo": [
@@ -10860,6 +11473,42 @@
             "type": "boolean",
             "default": false,
             "description": "false＝預檢（不改模型），true＝執行"
+          },
+          "addFields": {
+            "type": "array",
+            "description": "要新增的欄位：參數名稱字串，或 {name, heading?, index?}",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "heading": {
+                      "type": "string"
+                    },
+                    "index": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "name"
+                  ]
+                }
+              ]
+            }
+          },
+          "removeFields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "要移除的欄位"
           }
         },
         "required": [
@@ -11194,6 +11843,31 @@
             },
             "description": "新開口；省略＝保留原開口"
           },
+          "replaceOpening": {
+            "type": "object",
+            "properties": {
+              "near": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 2,
+                "maxItems": 2
+              },
+              "loop": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 2,
+                  "maxItems": 2
+                }
+              }
+            },
+            "description": "只換掉最靠近 near 的開口，外框與其他開口保留原曲線；給了就不用 outer"
+          },
           "keepOpenings": {
             "type": "boolean",
             "default": true,
@@ -11211,8 +11885,7 @@
           }
         },
         "required": [
-          "floorId",
-          "outer"
+          "floorId"
         ]
       },
       "exposedTo": [
@@ -12156,6 +12829,72 @@
         "required": [
           "output"
         ]
+      }
+    },
+    {
+      "name": "revit_undo",
+      "method": "POST",
+      "route": "/undo",
+      "summary": "復原（或 redo=true 重做）作用中文件的上一步，等同按 Revit 的「復原」。一次請求只送一步；下一步若是使用者自己的操作就拒絕，除非 allowUserActions=true。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_undo",
+      "tsCoverage": "covered",
+      "notes": "用 PostCommand 送 ID_EDIT_UNDO／ID_EDIT_REDO，在請求結束後才執行；結果看 /undo/history 的 lastEvent。只記得 add-in 載入或上次同步／重新載入最新之後的步驟。",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "document": {
+            "type": "string",
+            "description": "目標文件標題或路徑片段；必須是作用中文件，省略 = 作用中文件"
+          },
+          "redo": {
+            "type": "boolean",
+            "description": "true = 重做（Ctrl+Y）；預設 false = 復原"
+          },
+          "expectSeq": {
+            "type": "integer",
+            "description": "預覽時看到的步驟 seq；清單最上面已不是它就拒絕"
+          },
+          "allowUserActions": {
+            "type": "boolean",
+            "description": "允許復原使用者自己在 Revit 裡的操作（預設只復原 MCP 的修改）"
+          }
+        },
+        "required": []
+      }
+    },
+    {
+      "name": "revit_undo_history",
+      "method": "GET",
+      "route": "/undo/history",
+      "summary": "列出作用中文件的復原／重做清單（步驟名稱、是否 MCP 做的、時間）與最後一個復原事件。唯讀。",
+      "readOnly": true,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_undo_history",
+      "tsCoverage": "covered",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "document": {
+            "type": "string",
+            "description": "目標文件標題或路徑片段；必須是作用中文件，省略 = 作用中文件"
+          },
+          "limit": {
+            "type": "integer",
+            "description": "各列幾筆，1–50，預設 15"
+          }
+        }
       }
     }
   ]

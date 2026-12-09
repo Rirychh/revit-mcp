@@ -81,6 +81,32 @@ Args:
     catch (e) {
         return err(e);
     } });
+    server.registerTool("revit_color_scheme_entries", {
+        title: "Read / edit colour scheme entries",
+        description: `色彩計畫的項目（「編輯色彩計畫」裡每一列的值與顏色）：讀取，或依值／關鍵字批次改顏色。
+Args:
+  - scheme: 色彩計畫名稱或 id（例：空間名稱分區圖）
+  - category: Rooms（預設）| Areas | MEPSpaces
+  - set: [{value, color:"#RRGGBB", visible?}] 依值完全相符指定（優先）
+  - rules: [{keywords:[...], color:"#RRGGBB", label?}] 值包含任一關鍵字即套用，由上而下先對到先用
+  - onlyInUse: true 只處理模型中有用到的項目
+  - apply: ${applyDesc}
+set、rules 都省略＝只列出項目（值、顏色、是否顯示、是否使用中）。對不到的項目維持原色並列在 unmatched。
+相近：把色彩計畫設到視圖用 revit_view_color_scheme；依參數上色（元件覆寫）用 revit_color_by_parameter。`,
+        inputSchema: z.object({
+            scheme: z.string(),
+            category: z.string().optional(),
+            set: z.array(z.object({ value: z.string(), color: z.string(), visible: z.boolean().optional() })).optional(),
+            rules: z.array(z.object({ keywords: z.array(z.string()).min(1), color: z.string(), label: z.string().optional() })).optional(),
+            onlyInUse: z.boolean().optional(),
+            apply: z.boolean().default(false).describe(applyDesc),
+        }).strict(), annotations: W,
+    }, async (a) => { try {
+        return ok(await revitRequest("post", "/color-schemes/entries", undefined, a));
+    }
+    catch (e) {
+        return err(e);
+    } });
     server.registerTool("revit_show_grids_3d", {
         title: "Show grids in 3D views",
         description: `設定 3D 視圖的「顯示柱線」（Show Grids，Revit 2022+）：柱線畫在哪些樓層平面上。

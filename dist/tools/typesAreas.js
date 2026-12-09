@@ -30,7 +30,7 @@ export function registerTypesAreasTools(server) {
     } });
     server.registerTool("revit_curtain_wall", {
         title: "Curtain wall",
-        description: "帷幕牆編輯。建帷幕牆本體用 revit_create_walls（牆類型選帷幕牆類型）。\n- action info（wallId）：格線位置（mm，typeDriven＝類型自動配置產生）、嵌板依類型分組與 id、豎框統計、可用豎框與嵌板類型。\n- action grid（wallId）：verticalMm（離牆起點距離）、horizontalMm（離牆底高度）明列位置；或 verticalSpacingMm／horizontalSpacingMm 等距、verticalDivisions／horizontalDivisions 等分；與既有格線重疊（±1 mm）的位置自動跳過。\n- action removeGrid（wallId）：gridLineIds，格線上的豎框一起刪。\n- action mullions（wallId）：mullionType，gridLineIds（省略＝全部格線）；邊框豎框跟著牆類型設定。\n- action panels（wallId）：panelType，panelIds（省略＝全部嵌板），例如換成玻璃門或實心嵌板。\n- action type（typeName＝帷幕牆類型，不用 wallId）：vertical／horizontal { layout none｜fixedDistance｜fixedNumber｜maximumSpacing｜minimumSpacing, spacingMm, interiorMullion, border1Mullion, border2Mullion（給 none＝不要） }、panelType、autoEmbed；不給設定＝讀目前值。會影響所有同類型的牆，只改部分請先 revit_duplicate_type。\n- action system（不用 wallId）：hostId（量體／一般模型／內建模型）、systemType、faces vertical｜top｜all（預設 vertical，all 不含底面），在面上建帷幕系統。\napply=false（預設）只預檢；任何錯誤整批回滾。",
+        description: "帷幕牆編輯。建帷幕牆本體用 revit_create_walls（牆類型選帷幕牆類型）。\n- action info（wallId）：格線位置（mm，typeDriven＝類型自動配置產生）、嵌板依類型分組與 id、豎框統計、可用豎框與嵌板類型。\n- action grid（wallId）：verticalMm（離牆起點距離）、horizontalMm（離牆底高度）明列位置；或 verticalSpacingMm／horizontalSpacingMm 等距、verticalDivisions／horizontalDivisions 等分；與既有格線重疊（±1 mm）的位置自動跳過。\n- action removeGrid（wallId）：gridLineIds，格線上的豎框一起刪。\n- action mullions（wallId）：mullionType，gridLineIds（省略＝全部格線）；邊框豎框跟著牆類型設定。\n- action panels（wallId）：panelType，panelIds（省略＝全部嵌板），例如換成玻璃門或實心嵌板。\n- action type（typeName＝帷幕牆類型，不用 wallId）：vertical／horizontal { layout none｜fixedDistance｜fixedNumber｜maximumSpacing｜minimumSpacing, spacingMm, interiorMullion, border1Mullion, border2Mullion（給 none＝不要） }、panelType、autoEmbed；不給設定＝讀目前值。會影響所有同類型的牆，只改部分請先 revit_duplicate_type。\n- action system（不用 wallId）：hostId（量體／一般模型／內建模型）、systemType、faces vertical｜top｜all｜every（預設 vertical，all 不含底面，every 不篩方向）、perFace（每面各一個系統，被切斷的面分開）、outwardOnly（只取朝外的面），在面上建帷幕系統。\napply=false（預設）只預檢；任何錯誤整批回滾。",
         inputSchema: z.object({
             "action": z.enum(["info", "grid", "removeGrid", "mullions", "panels", "type", "system"]).describe("動作").default("info"),
             "wallId": z.number().int().describe("帷幕牆 id（type、system 不用）").optional(),
@@ -58,7 +58,9 @@ export function registerTypesAreasTools(server) {
             "autoEmbed": z.boolean().describe("自動嵌入（type）").optional(),
             "hostId": z.number().int().describe("帷幕系統的宿主元件 id（system）").optional(),
             "systemType": z.string().describe("帷幕系統類型（system，省略＝第一個）").optional(),
-            "faces": z.enum(["vertical", "top", "all"]).describe("取哪些面（system）").default("vertical"),
+            "faces": z.enum(["vertical", "top", "all", "every"]).describe("取哪些面（system）；every＝不篩方向").default("vertical"),
+            "perFace": z.boolean().describe("每個面各建一個帷幕系統（system）；失敗的面跳過並列在 failedFaces").default(false),
+            "outwardOnly": z.boolean().describe("只取法線朝外（背離宿主中心）的面（system），用在有厚度的殼排除內側面").default(false),
             "apply": z.boolean().describe("false＝預檢（不改模型），true＝執行").default(false),
         }).strict(), annotations: W,
     }, async (a) => { try {
@@ -186,7 +188,7 @@ export function registerTypesAreasTools(server) {
     } });
     server.registerTool("revit_schedule_settings", {
         title: "Schedule settings",
-        description: "明細表設定（scheduleId）：不給其他參數＝回傳目前欄位、排序、篩選與可用的篩選運算子。\nsort [{ field, descending?, header?, footer?, blankLine? }] 取代原本的排序／群組；filters [{ field, op（Equal、NotEqual、GreaterThan、LessThan、Contains、BeginsWith、HasValue…）, value? }] 取代原本的篩選，最多 8 個，長度 mm、面積 m²；\nitemize 逐項列出、grandTotal 總計、hide／show 隱藏或顯示欄位。field 用欄位名稱或欄標題。apply=false（預設）只預檢；任何錯誤整批回滾。",
+        description: "明細表設定（scheduleId）：不給其他參數＝回傳目前欄位、排序、篩選與可用的篩選運算子。\nsort [{ field, descending?, header?, footer?, blankLine? }] 取代原本的排序／群組；filters [{ field, op（Equal、NotEqual、GreaterThan、LessThan、Contains、BeginsWith、HasValue…）, value? }] 取代原本的篩選，最多 8 個，長度 mm、面積 m²；\nitemize 逐項列出、grandTotal 總計、hide／show 隱藏或顯示欄位、includeLinks 包含連結中的元素（房間、樓板等品類；範圍不支援）、totals 要「計算總計」的欄位。\naddFields 新增欄位：[\"名稱\"] 或 [{ name, heading?（欄標題）, index?（插入位置，0 起算；省略＝加在最後） }]，name 用參數名稱（不給設定時回傳的 availableFields 列出可加的欄位；專案參數要先建立並綁到該品類，見 revit_add_project_parameter）；removeFields 移除欄位。field 用欄位名稱或欄標題。apply=false（預設）只預檢；任何錯誤整批回滾。",
         inputSchema: z.object({
             "scheduleId": z.number().int().describe("明細表 id"),
             "sort": z.array(z.object({ "field": z.string().describe("欄位"), "descending": z.boolean().describe("遞減").optional(), "header": z.boolean().describe("群組頁首").optional(), "footer": z.boolean().describe("群組頁尾").optional(), "blankLine": z.boolean().describe("空白行").optional() }).strict()).describe("排序／群組").optional(),
@@ -195,6 +197,10 @@ export function registerTypesAreasTools(server) {
             "grandTotal": z.boolean().describe("顯示總計").optional(),
             "hide": z.array(z.string()).describe("要隱藏的欄位").optional(),
             "show": z.array(z.string()).describe("要顯示的欄位").optional(),
+            "includeLinks": z.boolean().describe("包含連結中的元素").optional(),
+            "totals": z.array(z.string()).describe("要計算總計的欄位（例如面積）").optional(),
+            "addFields": z.array(z.union([z.string(), z.object({ "name": z.string().describe("參數名稱"), "heading": z.string().describe("欄標題").optional(), "index": z.number().int().min(0).describe("插入位置，0 起算").optional() }).strict()])).describe("要新增的欄位").optional(),
+            "removeFields": z.array(z.string()).describe("要移除的欄位").optional(),
             "apply": z.boolean().describe("false＝預檢（不改模型），true＝執行").default(false),
         }).strict(), annotations: W,
     }, async (a) => { try {

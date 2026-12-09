@@ -37,6 +37,12 @@ export declare function describeInstance(i: RevitInstance): string;
  *  - 只找到一個 → 自動選它
  *  - 找到多個 → 丟出錯誤並列出選項，請先用 revit_use_instance 指定
  */
+/**
+ * 沒有任何埠在聽時，看 Revit.exe 是否其實有在跑。
+ * add-in 在 Revit 第一次 Idling 才啟動 HTTP server，開檔時的強制回應對話框
+ * （未分析的參考、未簽署增益集、本端變更未同步…）會讓 Idling 不觸發。
+ */
+export declare function revitProcessHint(): string;
 export declare function resolvePort(): Promise<number>;
 export declare function resolveBaseUrl(): Promise<string>;
 //# sourceMappingURL=instances.d.ts.map

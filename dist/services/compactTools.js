@@ -12,6 +12,10 @@
 export const RELATED = {
     revit_list_elements: "要統計或健檢用 revit_model_statistics／revit_model_health；連結模型裡的元件用 revit_list_linked_elements；單一元件全部參數用 revit_get_element",
     revit_list_linked_elements: "主模型的元件用 revit_list_elements",
+    revit_list_linked_rooms: "要依模型／樓層加總面積、找漏邊界大房間用 revit_linked_room_summary",
+    revit_linked_room_summary: "要逐間房間（含座標）用 revit_list_linked_rooms",
+    revit_link_revit: "連之前先用 revit_list_links 看可用記憶體與現有連結；卸載／重新載入用 revit_link_load",
+    revit_list_links: "連結新模型用 revit_link_revit；卸載／重新載入用 revit_link_load",
     revit_get_element: "列很多元件用 revit_list_elements",
     revit_modify_element: "多個元件一起改用 revit_batch_set_parameters（全有或全無）；族的類型參數與公式用 revit_family_type_params",
     revit_batch_set_parameters: "族的類型參數與公式用 revit_family_type_params",

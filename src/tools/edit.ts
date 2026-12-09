@@ -106,7 +106,7 @@ export function registerEditTools(server: McpServer): void {
     description: "放門窗（有主體的族群）：familyType 用「族群: 類型」；items 每個給 pointMm=[x,y]（mm），程式找最近的直牆（距離 > 牆厚/2+300 mm 視為找不到）並投影到牆中心線，\n也可用 wallId 指定牆。樓層用牆的樓層。sillHeightMm 設窗台高；flipFacing／flipHand 翻轉開門方向。\napply=false（預設）回傳每個位置找到的牆與投影點；確認後 apply=true，單一交易，任何錯誤整批回滾。",
     inputSchema: z.object({
       "familyType": z.string().describe("門或窗的「族群: 類型」"),
-      "items": z.array(z.object({ "pointMm": z.array(z.number()).min(2).max(2).describe("[x, y]（mm）"), "wallId": z.number().int().describe("指定牆（省略自動找最近的）").optional(), "sillHeightMm": z.number().describe("窗台高（mm）").optional(), "flipFacing": z.boolean().describe("翻轉內外").optional(), "flipHand": z.boolean().describe("翻轉左右").optional() }).strict()).min(1).max(500).describe("要放的位置"),
+      "items": z.array(z.object({ "pointMm": z.array(z.number()).min(2).max(2).describe("[x, y]（mm）"), "wallId": z.number().int().describe("指定牆（省略自動找最近的）").optional(), "sillHeightMm": z.number().describe("窗台高（mm）").optional(), "flipFacing": z.boolean().describe("翻轉內外").optional(), "flipHand": z.boolean().describe("翻轉左右").optional(), "level": z.string().describe("這一樘放在哪個樓層：只找高度涵蓋此樓層的牆（多樓層的昇降道牆也可），門放在該樓層").optional() }).strict()).min(1).max(500).describe("要放的位置"),
       "level": z.string().describe("樓層（通常不用給，沿用牆的樓層）").optional(),
       "apply": z.boolean().describe("false＝預檢（不改模型），true＝執行").default(false),
     }).strict(), annotations: W,

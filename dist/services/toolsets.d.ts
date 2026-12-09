@@ -20,6 +20,8 @@ export declare function parseToolsets(raw: string | undefined): {
     unknown: string[];
 };
 export declare function installToolsets(server: McpServer): void;
+/** 工具屬於哪一組（精簡模式查找用）；沒有分組回傳 undefined。 */
+export declare function toolGroupOf(name: string): string | undefined;
 /** 在 group 之下註冊一批工具。 */
 export declare function group(name: keyof typeof TOOLSETS & string, register: () => void): void;
 /** 依 REVIT_MCP_TOOLSETS 套用啟動時的開關，並註冊 revit_toolsets。全部工具註冊完之後呼叫。 */

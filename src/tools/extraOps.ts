@@ -14,6 +14,8 @@ const txt = (o: unknown) => ({ content: [{ type: "text" as const, text: JSON.str
 const err = (e: unknown) => ({ content: [{ type: "text" as const, text: `Error: ${e instanceof Error ? e.message : e}` }] });
 const docArg = z.string().optional().describe("Target document: title or part of its path. Omit = active document");
 const pt = z.array(z.number()).min(2).max(2);
+/** 迴圈頂點：[x,y] = 到下一點直線；[x,y,mx,my] = 到下一點畫弧線、通過 (mx,my)。 */
+const vtx = z.array(z.number()).refine((a) => a.length === 2 || a.length === 4, "vertex must be [x,y] or [x,y,mx,my]");
 
 export function registerExtraOpsTools(server: McpServer): void {
   server.registerTool("revit_copy_between_documents", {
@@ -40,12 +42,16 @@ apply=false (default) previews the elements and the expected bounding box; apply
     title: "Edit Floor Boundary",
     description: `Replace a floor's sketch boundary in place (Edit Boundary), keeping its element id, type, level, offset, hosted elements and tags.
 outer: new outer loop [[x,y],...] in mm (internal coordinates, same as revit_get_floor_boundaries). openings: new inner loops; omit to keep the floor's existing openings (keepOpenings=true).
+replaceOpening {near?:[x,y], loop:[[x,y],...]}: replace only the opening loop nearest to near (or to the new loop) and keep the outer boundary and other openings with their original curves (arcs stay arcs); outer is then not needed.
+Arcs: a vertex [x,y,mx,my] makes the segment from that vertex to the next a true arc through (mx,my) (use the arc's midpoint) — do not approximate arcs with many short lines.
+Revit warnings raised while editing the sketch are dismissed automatically (never a modal dialog); errors cancel the edit and are reported.
 apply=false (default) reports old/new outer area and how many openings remain; apply=true edits the sketch.`,
     inputSchema: z.object({
       document: docArg,
       floorId: z.number().int(),
-      outer: z.array(pt).min(3),
-      openings: z.array(z.array(pt).min(3)).optional(),
+      outer: z.array(vtx).min(2).optional(),
+      replaceOpening: z.object({ near: pt.optional(), loop: z.array(vtx).min(2) }).optional(),
+      openings: z.array(z.array(vtx).min(2)).optional(),
       keepOpenings: z.boolean().default(true),
       minSegmentMm: z.number().positive().default(2),
       apply: applyArg,

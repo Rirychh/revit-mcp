@@ -50,13 +50,17 @@ Workshared local files are saved locally only — this never synchronizes with c
         title: "Link Revit Model",
         description: `Link a .rvt into a document (default placement origin-to-origin; "shared" = by shared coordinates), optionally acquire its shared coordinates.
 Revit refuses to link a file that is open in the same session: closeIfOpen=true closes it first, only when it has no unsaved changes.
-Reuses an existing link of the same file instead of placing a second copy.`,
+Reuses an existing link of the same file instead of placing a second copy.
+Before linking it checks the file is reachable and that free RAM >= max(4096 MB, 3 × file size); otherwise it refuses (a large link on low memory can crash Revit). Save/sync first. worksets="none" links with all worksets closed (much less memory). force=true skips the checks.`,
         inputSchema: z.object({
             document: docArg,
             path: z.string().describe("Full path of the .rvt to link"),
             placement: z.enum(["origin", "shared"]).default("origin"),
             acquireCoordinates: z.boolean().default(false),
             closeIfOpen: z.boolean().default(false),
+            worksets: z.enum(["all", "none"]).default("all").describe("all = open worksets as in central; none = close all worksets (less memory)"),
+            minFreeRamMb: z.number().int().positive().optional().describe("refuse when free RAM (MB) is below this; default max(4096, 3 × file size)"),
+            force: z.boolean().default(false).describe("skip the reachability / memory checks"),
         }).strict(),
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     }, async (a) => {
@@ -89,15 +93,136 @@ Optional categories: list of OST_ names to restrict the set.`,
     server.registerTool("revit_open_document", {
         title: "Open Document",
         description: `Open a .rvt (local path or UNC network path) in the running Revit and make it the active document. If it is already open it is simply activated.
-Opening never closes or saves any other open document. Large models can take a few minutes.`,
+Opening never closes or saves any other open document. Large models can take a few minutes.
+Central (workshared) files: by default (local="auto") a NEW LOCAL copy is created first, like Revit's "Create New Local", and that local is opened — default path My Documents\\{name}_{Revit user}.rvt. If that file already exists it is kept and a timestamped new local is made instead (overwriteLocal=true deletes and recreates it). local="none" opens the central file itself (do not save on it).
+An existing stale local of the same model is never reused automatically; to update an already-open local use revit_reload_latest.`,
         inputSchema: z.object({
             path: z.string().describe("Full path of the .rvt to open"),
             audit: z.boolean().default(false).describe("Open with Audit"),
+            local: z.enum(["auto", "new", "none"]).default("auto").describe("central files: auto/new = create new local and open it; none = open central itself"),
+            localPath: z.string().optional().describe("full path for the new local; default My Documents\\{name}_{user}.rvt"),
+            localFolder: z.string().optional().describe("folder for the new local (file name stays {name}_{user}.rvt)"),
+            overwriteLocal: z.boolean().default(false).describe("delete and recreate an existing local of the same name (refused while it is open)"),
+            worksets: z.enum(["all", "none"]).default("all").describe("none = open with all worksets closed (less memory)"),
         }).strict(),
-        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     }, async (a) => {
         try {
             return txt(await revitRequest("post", "/documents/open", undefined, a, LONG));
+        }
+        catch (e) {
+            return err(e);
+        }
+    });
+    server.registerTool("revit_undo_history", {
+        title: "Undo History",
+        description: `List the active document's undo / redo stack as seen by the add-in: step name, whether an MCP call made it (byMcp) or the user did it in Revit, time, and the last undo event. undo[0] is the next step Undo would revert.
+Only steps since the add-in loaded (or since the last sync / reload latest, which clear Revit's own undo list) are known.`,
+        inputSchema: z.object({
+            document: docArg,
+            limit: z.number().int().min(1).max(50).default(15).describe("entries to list per stack"),
+        }).strict(),
+        annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    }, async ({ document, limit }) => {
+        try {
+            return txt(await revitRequest("get", "/undo/history", { document, limit }));
+        }
+        catch (e) {
+            return err(e);
+        }
+    });
+    server.registerTool("revit_undo", {
+        title: "Undo / Redo (Revit Ctrl+Z / Ctrl+Y)",
+        description: `Undo (or redo=true: redo) the last steps of the ACTIVE document, exactly like Revit's Undo button — use it to reverse an MCP change that turned out wrong (e.g. a mistaken delete).
+apply=false (default) previews which steps would be reverted; apply=true runs them one at a time and confirms each from Revit's own undo event.
+By default refuses when a step to revert was done by the user in Revit (not by MCP); pass allowUserActions=true only when the user asked for that.
+Limits: only the active document; only steps since the add-in loaded / last sync; Revit must be idle (no command or dialog open), and the active view must allow undo (Revit greys out Undo on some sheet views — switch to a plan view if it is refused). Syncing with central clears Revit's undo list, so undo before syncing.`,
+        inputSchema: z.object({
+            document: docArg,
+            steps: z.number().int().min(1).max(20).default(1).describe("how many steps to undo / redo"),
+            redo: z.boolean().default(false).describe("true = redo instead of undo"),
+            allowUserActions: z.boolean().default(false).describe("also revert steps the user did in Revit"),
+            apply: applyArg,
+        }).strict(),
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    }, async ({ document, steps, redo, allowUserActions, apply }) => {
+        try {
+            const hist = (h) => h?.data ?? h;
+            const h0 = hist(await revitRequest("get", "/undo/history", { document, limit: Math.max(steps, 5) }));
+            const stack = (redo ? h0.redo : h0.undo) ?? [];
+            const planned = stack.slice(0, steps);
+            const blocked = planned.filter((s) => !s.byMcp);
+            const verb = redo ? "redo" : "undo";
+            if (!apply) {
+                return txt({
+                    preview: true, op: verb, document: h0.document, requested: steps,
+                    willRevert: planned, available: redo ? h0.redoCount : h0.undoCount,
+                    blockedByUserActions: !allowUserActions && blocked.length > 0 ? blocked : undefined,
+                    trackedSince: h0.trackedSince,
+                    note: planned.length < steps
+                        ? `Only ${planned.length} step(s) are known; older ones must be undone in Revit by hand.`
+                        : "Run again with apply=true to execute.",
+                });
+            }
+            if (planned.length === 0)
+                return err(`Nothing to ${verb} (no known steps since ${h0.trackedSince}).`);
+            const done = [];
+            for (const step of planned) {
+                const r = hist(await revitRequest("post", "/undo", undefined, { document, redo, expectSeq: step.seq, allowUserActions }, LONG));
+                const before = r?.eventSeqBefore ?? 0;
+                const want = redo ? "TransactionRedone" : "TransactionUndone";
+                let ev = null;
+                for (let i = 0; i < 60 && !ev; i++) {
+                    await new Promise((res) => setTimeout(res, 300));
+                    const h = hist(await revitRequest("get", "/undo/history", { document, limit: 1 }));
+                    if ((h?.lastEvent?.seq ?? 0) > before && h.lastEvent.op === want)
+                        ev = h.lastEvent;
+                }
+                if (!ev) {
+                    return txt({ applied: done.length > 0, op: verb, completed: done, stoppedAt: step,
+                        error: `Revit did not report the ${verb} within 18 s — it may be busy or a dialog is open. Check the model before retrying.` });
+                }
+                done.push({ step: step.name, seq: step.seq, revitReported: ev.names });
+            }
+            return txt({ applied: true, op: verb, completed: done,
+                note: `${done.length} step(s) ${redo ? "redone" : "undone"}. Use revit_undo with redo=${!redo} to reverse.` });
+        }
+        catch (e) {
+            return err(e);
+        }
+    });
+    server.registerTool("revit_reload_latest", {
+        title: "Reload Latest (from central)",
+        description: `Reload Latest for a workshared LOCAL file: pull changes others have synchronized to central into this local, without sending your own changes and without saving (Collaborate > Reload Latest).
+Use it before editing a local that was opened from an older copy. Refuses non-workshared documents and the central file itself. To send your changes use revit_sync_with_central.`,
+        inputSchema: z.object({ document: docArg }).strict(),
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    }, async ({ document }) => {
+        try {
+            return txt(await revitRequest("post", "/documents/reload-latest", undefined, { document }, LONG));
+        }
+        catch (e) {
+            return err(e);
+        }
+    });
+    server.registerTool("revit_save_as_central", {
+        title: "Save As New Central (rename / move a central model)",
+        description: `另存並設為中央檔（檔案 > 另存新檔 > 選項 >「另存後使此成為中央模型」）。用來把工作共用中央檔改名或搬位置。
+document 可以是該模型的本機檔或中央檔本身；path 是新中央檔完整路徑（.rvt）。舊中央檔不刪不動。
+apply=false（預設）只預檢：目前路徑、舊中央、新路徑是否已存在、資料夾是否存在、有無未存變更、其他開著的模型中哪些連結指向舊中央檔。
+apply=true 執行後，目前開著的文件會變成新中央檔本身：要先關閉，再用 revit_open_document 從新中央檔建本機檔；其他模型指向舊中央的連結用 revit_link_load（reload-from-path）改指新檔。同事的舊本機檔不能再同步，執行前先請大家同步並放掉權限。
+目標檔已存在時拒絕，除非 overwrite=true。`,
+        inputSchema: z.object({
+            document: docArg,
+            path: z.string().describe("新中央檔完整路徑（.rvt，可用 UNC 網路路徑）"),
+            overwrite: z.boolean().default(false).describe("目標檔已存在時覆蓋"),
+            maximumBackups: z.number().int().min(1).max(100).optional().describe("備份數上限，預設 20"),
+            apply: z.boolean().default(false).describe("false=預檢(不存檔),true=執行"),
+        }).strict(),
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    }, async (a) => {
+        try {
+            return txt(await revitRequest("post", "/documents/save-as-central", undefined, a, LONG));
         }
         catch (e) {
             return err(e);
@@ -433,6 +558,7 @@ Args:
   - dxMm / dyMm / dzMm: translation in mm (default 0)
   - acquireCoordinates: acquire shared coordinates from the link (default false)
   - setElevationM: set the project base point elevation (m)
+  - bySharedCoordinates: true＝依共用座標放置（等同 Revit「依共用座標」定位），dx/dy/dz 忽略；回報實際位移與旋轉角
   - apply: false = preflight only (default); true = execute`,
         inputSchema: z.object({
             document: docArg,
@@ -442,6 +568,7 @@ Args:
             dzMm: z.number().default(0),
             acquireCoordinates: z.boolean().default(false),
             setElevationM: z.number().optional(),
+            bySharedCoordinates: z.boolean().default(false).describe("true＝依共用座標放置連結（忽略 dx/dy/dz）"),
             apply: applyArg,
         }).strict(),
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
