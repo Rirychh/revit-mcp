@@ -3,8 +3,8 @@
   "title": "Revit MCP tool manifest — single source of truth",
   "authority": "RevitHttpServer.Route() in RevitHttpServer.cs is the authoritative capability list. Every arm of that routing table has exactly one entry in tools[]. If you add a route, add an entry here in the same commit.",
   "naming": "Tool names follow the TypeScript MCP server (revit-mcp/src/tools/*.ts), because those are the names the user already calls from Claude Desktop. Where a route had no TS tool, a new name was coined in the same revit_<verb>_<noun> style.",
-  "routeArmCount": 165,
-  "toolCount": 165,
+  "routeArmCount": 167,
+  "toolCount": 167,
   "consumers": {
     "panel": "RevitMcpAddin Ai/RevitTools.cs — the Claude chat panel inside the Revit window. Loads this file as an embedded resource and generates its Anthropic tool definitions from it. Calls RevitHttpServer.Route() directly (in-process, via RevitApiExecutor/ExternalEvent) — it never goes over HTTP, so no token is involved.",
     "mcp": "revit-mcp/src/index.ts — the Node MCP server for Claude Desktop. Goes over authenticated HTTP. NOT yet generated from this manifest; see tsCoverage on each entry."
@@ -1908,6 +1908,166 @@
         "required": [
           "sheetNumber",
           "items"
+        ]
+      }
+    },
+    {
+      "name": "revit_build_sheet_set",
+      "method": "POST",
+      "route": "/sheets/build-set",
+      "summary": "一次建圖紙（已存在只更新）、放視圖、對齊基準圖紙、填圖紙與圖框參數。apply=false 預檢。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_build_sheet_set",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "v1.8 圖紙批次；independently implemented",
+      "notes": "圖號以「其他」開頭的圖紙自動取消「顯示在圖紙清單中」。apply=true 整次包成一個 TransactionGroup「MCP: revit_build_sheet_set」。",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "sheets": {
+            "type": "array",
+            "description": "圖紙清單",
+            "items": {
+              "type": "object",
+              "properties": {
+                "number": {
+                  "type": "string",
+                  "description": "圖號"
+                },
+                "name": {
+                  "type": "string",
+                  "description": "圖名（新圖紙必填）"
+                },
+                "titleBlock": {
+                  "type": "string",
+                  "description": "圖框「族:類型」或類型名；省略＝新圖紙用最常用的圖框，既有圖紙不換"
+                },
+                "views": {
+                  "type": "array",
+                  "description": "要放的視圖",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "view": {
+                        "type": "string",
+                        "description": "視圖名稱"
+                      },
+                      "viewId": {
+                        "type": "integer",
+                        "description": "視圖 ElementId（名稱重複時用）"
+                      },
+                      "xMm": {
+                        "type": "number",
+                        "description": "視埠中心 X（圖紙 mm）"
+                      },
+                      "yMm": {
+                        "type": "number",
+                        "description": "視埠中心 Y（圖紙 mm）"
+                      }
+                    }
+                  }
+                },
+                "sheetParams": {
+                  "type": "object",
+                  "description": "{圖紙參數名: 值}"
+                },
+                "titleBlockParams": {
+                  "type": "object",
+                  "description": "{圖框參數名: 值}"
+                }
+              },
+              "required": [
+                "number"
+              ]
+            }
+          },
+          "csvPath": {
+            "type": "string",
+            "description": "改用 CSV：欄 number,name,titleBlock,view,xMm,yMm，另可加 sheet:參數、tb:參數"
+          },
+          "alignTo": {
+            "type": "string",
+            "description": "基準圖紙圖號；沒給座標的視圖對齊它同類型視埠的位置"
+          },
+          "ifViewPlaced": {
+            "type": "string",
+            "enum": [
+              "skip",
+              "duplicateDependent"
+            ],
+            "default": "skip",
+            "description": "視圖已在別張圖紙時略過或複製成相依視圖"
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "description": "false＝預檢，true＝寫入模型"
+          }
+        }
+      }
+    },
+    {
+      "name": "revit_align_viewports",
+      "method": "POST",
+      "route": "/sheets/align-viewports",
+      "summary": "把多張圖紙上的視埠中心對齊到一張基準圖紙（依視圖類型或順序配對）。apply=false 預檢。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_align_viewports",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "v1.8 圖紙批次；independently implemented",
+      "notes": "以外框中心對齊，同組視圖裁剪範圍要一樣大才會對得準。圖例不對齊。",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "referenceSheet": {
+            "type": "string",
+            "description": "基準圖紙圖號"
+          },
+          "sheetNumbers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "description": "要對齊的圖號"
+          },
+          "match": {
+            "type": "string",
+            "enum": [
+              "viewType",
+              "order"
+            ],
+            "default": "viewType",
+            "description": "配對方式"
+          },
+          "toleranceMm": {
+            "type": "number",
+            "default": 0.5,
+            "description": "差距小於此值不移動"
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "description": "false＝預檢，true＝寫入模型"
+          }
+        },
+        "required": [
+          "referenceSheet",
+          "sheetNumbers"
         ]
       }
     },
