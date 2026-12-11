@@ -188,5 +188,109 @@ Args:
     catch (e) {
         return err(e);
     } });
+    const placeView = z.object({
+        view: z.string().optional().describe("視圖名稱"),
+        viewId: z.number().int().optional().describe("視圖 ElementId（名稱重複時用）"),
+        xMm: z.number().optional(), yMm: z.number().optional(),
+    }).strict();
+    server.registerTool("revit_build_sheet_set", {
+        title: "Build a sheet set",
+        description: `一次建圖紙（已存在只更新）、放視圖、對齊基準圖紙、填圖紙與圖框參數。
+圖號「其他」開頭的自動取消「顯示在圖紙清單中」。apply=true 時整次可用 revit_undo 一步復原。
+Args:
+  - sheets: [{number, name, titleBlock?, views:[{view|viewId, xMm?, yMm?}], sheetParams?, titleBlockParams?}]
+  - csvPath: 改用 CSV（欄 number,name,titleBlock,view,xMm,yMm，可加 sheet:參數、tb:參數）
+  - alignTo: 基準圖號；沒給座標的視圖放到基準圖紙同類型視埠的位置
+  - ifViewPlaced: skip（預設）| duplicateDependent
+  - apply: ${applyDesc}`,
+        inputSchema: z.object({
+            sheets: z.array(z.object({
+                number: z.string().min(1), name: z.string().optional(),
+                titleBlock: z.string().optional(),
+                views: z.array(placeView).optional(),
+                sheetParams: z.record(z.union([z.string(), z.number(), z.boolean()])).optional(),
+                titleBlockParams: z.record(z.union([z.string(), z.number(), z.boolean()])).optional(),
+            }).strict()).optional(),
+            csvPath: z.string().optional(),
+            alignTo: z.string().optional(),
+            ifViewPlaced: z.enum(["skip", "duplicateDependent"]).default("skip"),
+            apply: z.boolean().default(false),
+        }).strict(), annotations: W,
+    }, async (a) => { try {
+        return ok(await revitRequest("post", "/sheets/build-set", undefined, a, 10 * 60 * 1000));
+    }
+    catch (e) {
+        return err(e);
+    } });
+    server.registerTool("revit_align_viewports", {
+        title: "Align viewports to a reference sheet",
+        description: `把多張圖紙上的視埠中心對齊到基準圖紙（依視圖類型或順序配對，圖例不動）。裁剪範圍一樣大才對得準。
+Args:
+  - referenceSheet: 基準圖號
+  - sheetNumbers: 要對齊的圖號
+  - match: viewType（預設）| order
+  - toleranceMm: 差距小於此值不移動（預設 0.5）
+  - apply: ${applyDesc}`,
+        inputSchema: z.object({
+            referenceSheet: z.string().min(1),
+            sheetNumbers: z.array(z.string()).min(1),
+            match: z.enum(["viewType", "order"]).default("viewType"),
+            toleranceMm: z.number().default(0.5),
+            apply: z.boolean().default(false),
+        }).strict(), annotations: W,
+    }, async (a) => { try {
+        return ok(await revitRequest("post", "/sheets/align-viewports", undefined, a));
+    }
+    catch (e) {
+        return err(e);
+    } });
+    server.registerTool("revit_export_sheet_set", {
+        title: "Export a sheet set to PDF / DWG",
+        description: `依圖紙集、圖紙類別參數或圖號，一次匯出 PDF／DWG；資料夾與檔名照樣板，輸出資料夾寫 _匯出紀錄.csv。不改模型。
+Args:
+  - select: {sheetSet?, category?[], categoryParam?（預設「圖紙類別」）, numbers?[], exclude?:{category?, numbers?}, inSheetListOnly?}；給的條件取交集
+  - formats: ["pdf"]（預設）、["dwg"] 或兩者
+  - root: 輸出根目錄；folderName 預設 "{yyyyMMdd}_{content}"，content 例如「都審平面」
+  - fileName: 預設 "{number}_{name}"，可用 {number} {name} {rev} {date}
+  - pdf: {combine?, combinedName?, color?: color|gray|bw, rasterQuality?, hideCropBoundaries?, hideReferencePlane?, hideScopeBoxes?}
+  - dwg: {setupName?（專案內的匯出設定）, mergedViews?（預設 true）}
+  - overwrite: 覆蓋同名檔（預設 false＝略過）
+  - apply: ${applyDesc}
+張數多時可能要數分鐘。`,
+        inputSchema: z.object({
+            select: z.object({
+                sheetSet: z.string().optional(),
+                category: z.union([z.string(), z.array(z.string())]).optional(),
+                categoryParam: z.string().optional(),
+                numbers: z.array(z.string()).optional(),
+                exclude: z.object({
+                    category: z.union([z.string(), z.array(z.string())]).optional(),
+                    numbers: z.array(z.string()).optional(),
+                }).strict().optional(),
+                inSheetListOnly: z.boolean().optional(),
+            }).strict(),
+            formats: z.array(z.enum(["pdf", "dwg"])).optional(),
+            root: z.string().min(1),
+            folderName: z.string().optional(),
+            content: z.string().optional(),
+            fileName: z.string().optional(),
+            pdf: z.object({
+                combine: z.boolean().optional(), combinedName: z.string().optional(),
+                color: z.enum(["color", "gray", "bw"]).optional(),
+                rasterQuality: z.enum(["low", "medium", "high", "presentation"]).optional(),
+                hideCropBoundaries: z.boolean().optional(), hideReferencePlane: z.boolean().optional(),
+                hideScopeBoxes: z.boolean().optional(), hideUnreferencedViewTags: z.boolean().optional(),
+                maskCoincidentLines: z.boolean().optional(),
+            }).strict().optional(),
+            dwg: z.object({ setupName: z.string().optional(), mergedViews: z.boolean().optional() }).strict().optional(),
+            overwrite: z.boolean().default(false),
+            apply: z.boolean().default(false),
+        }).strict(), annotations: { ...W, destructiveHint: true },
+    }, async (a) => { try {
+        return ok(await revitRequest("post", "/sheets/export-set", undefined, a, 30 * 60 * 1000));
+    }
+    catch (e) {
+        return err(e);
+    } });
 }
 //# sourceMappingURL=sheets.js.map

@@ -77,7 +77,8 @@ function fingerprint(tool: string, args: Record<string, unknown>): string {
 const codeOf = (fp: string) => fp.slice(0, 6);
 
 // rows（表格列）、items 不算：表格大多數列可能對不到或沒變更，實際數量看預檢回報
-const LIST_KEY = /^(elementids|ids|elements|updates|targets|instances|viewids|sheetids)$/i;
+// sheets／sheetnumbers：revit_build_sheet_set、revit_align_viewports；instanceids：revit_edit_adaptive_points
+const LIST_KEY = /^(elementids|ids|elements|updates|targets|instances|instanceids|viewids|sheetids|sheets|sheetnumbers)$/i;
 
 /** 參數裡 id 清單的最大長度（巢狀，含 pipeline steps）。 */
 function argCount(v: unknown, depth = 0): number {
@@ -91,8 +92,15 @@ function argCount(v: unknown, depth = 0): number {
   return best;
 }
 
-const COUNT_KEY = /^(total|count|affected\w*|matched\w*|elementcount|todelete\w*|deletecount|wouldchange|changecount)$/i;
+// plannedcount：revit_resolve_warnings；tomove／toplace／toedit：revit_align_viewports、revit_place_adaptive、revit_edit_adaptive_points
+const COUNT_KEY = /^(total|count|affected\w*|matched\w*|elementcount|todelete\w*|deletecount|wouldchange|changecount|plannedcount|tomove|toplace|toedit)$/i;
 const ARR_KEY = /^(changes|elements|todelete|deleted|targets|items|affected)$/i;
+// 同一層的「新建＋更新」要相加（revit_build_sheet_set 的 toCreate／toUpdate）
+const SUM_KEY = /^(tocreate|toupdate)$/i;
+/** 預檢動作清單裡 action="delete" 的筆數（revit_resolve_warnings 的 actions[]，含 unplaced-rooms）。 */
+const deleteActions = (arr: unknown[]) =>
+  arr.filter((x) => x && typeof x === "object" &&
+    String((x as any).action ?? (x as any).Action ?? "").toLowerCase() === "delete").length;
 
 /** 從預檢回應推估影響數量與刪除數量。 */
 function resultCount(res: any): { n: number; deleted: number } {
@@ -108,12 +116,16 @@ function resultCount(res: any): { n: number; deleted: number } {
         n = Math.max(n, a + m + x); deleted = Math.max(deleted, x);
       }
     }
+    let sum = 0;
     for (const [k, x] of Object.entries(o)) {
       if (typeof x === "number" && COUNT_KEY.test(k)) n = Math.max(n, x);
+      if (typeof x === "number" && SUM_KEY.test(k)) sum += x;
       if (Array.isArray(x) && ARR_KEY.test(k)) n = Math.max(n, x.length);
+      if (Array.isArray(x)) deleted = Math.max(deleted, deleteActions(x));
       if (/^(deleted|todelete)\w*$/i.test(k)) deleted = Math.max(deleted, typeof x === "number" ? x : Array.isArray(x) ? x.length : 0);
       walk(x, depth + 1);
     }
+    n = Math.max(n, sum);
   };
   if (res?.structuredContent) walk(res.structuredContent, 0);
   for (const c of res?.content ?? []) {
