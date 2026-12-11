@@ -425,6 +425,7 @@ namespace RevitMcpAddin
                 "/sheets/revision-notes"  when method == "POST" => new SheetHandler(doc).RevisionNotes(body),
                 "/sheets/build-set"       when method == "POST" => new SheetSetHandler(doc).BuildSet(body),
                 "/sheets/align-viewports" when method == "POST" => new SheetSetHandler(doc).AlignViewports(body),
+                "/sheets/export-set"      when method == "POST" => new SheetExportHandler(doc).ExportSet(body),
                 "/revisions"              when method == "GET"  => new SheetHandler(doc).ListRevisions(),
                 "/revisions/cloud-notes"  when method == "POST" => new SheetHandler(doc).CloudNotes(body),
 
