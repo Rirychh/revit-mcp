@@ -137,6 +137,9 @@ namespace RevitMcpAddin.Handlers
             var skipped = new List<object>();
             var seen = new HashSet<long>();
 
+            // 未放置房間不是警告，要明確指定 kinds 才處理（刪除後無法從警告清單找回）
+            if (r["kinds"] is JArray && kinds.Contains("unplaced-rooms")) PlanUnplacedRooms(plans, skipped, seen);
+
             foreach (var w in _doc.GetWarnings())
             {
                 var k = KindOf(w);
@@ -270,6 +273,26 @@ namespace RevitMcpAddin.Handlers
                 Detail = $"分隔線長 {Math.Round(lc.Length * MM)} mm，牆 {wall.Id.Value}（{wall.Name}）",
                 Do = () => _doc.Delete(id),
             });
+        }
+
+        // 未放置的房間（沒有位置點）：刪除；群組內、已釘選的跳過
+        private void PlanUnplacedRooms(List<Plan> plans, List<object> skipped, HashSet<long> seen)
+        {
+            var rooms = new FilteredElementCollector(_doc).OfCategory(BuiltInCategory.OST_Rooms)
+                .WhereElementIsNotElementType().OfType<Room>().Where(rm => rm.Location == null);
+            foreach (var rm in rooms)
+            {
+                if (!seen.Add(rm.Id.Value)) continue;
+                if (Grouped(rm)) { skipped.Add(new { kind = "unplaced-rooms", id = rm.Id.Value, reason = "群組內元素（不解除群組）" }); continue; }
+                if (rm.Pinned) { skipped.Add(new { kind = "unplaced-rooms", id = rm.Id.Value, reason = "已釘選" }); continue; }
+                var id = rm.Id;
+                plans.Add(new Plan
+                {
+                    Kind = "unplaced-rooms", ElementId = id.Value, Action = "delete",
+                    Detail = $"{rm.Number} {rm.Name}（未放置）",
+                    Do = () => _doc.Delete(id),
+                });
+            }
         }
 
         // 房間標籤在房間外：移到房間點（保留標籤高度）
