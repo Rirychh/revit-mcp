@@ -3,8 +3,8 @@
   "title": "Revit MCP tool manifest — single source of truth",
   "authority": "RevitHttpServer.Route() in RevitHttpServer.cs is the authoritative capability list. Every arm of that routing table has exactly one entry in tools[]. If you add a route, add an entry here in the same commit.",
   "naming": "Tool names follow the TypeScript MCP server (revit-mcp/src/tools/*.ts), because those are the names the user already calls from Claude Desktop. Where a route had no TS tool, a new name was coined in the same revit_<verb>_<noun> style.",
-  "routeArmCount": 168,
-  "toolCount": 168,
+  "routeArmCount": 169,
+  "toolCount": 169,
   "consumers": {
     "panel": "RevitMcpAddin Ai/RevitTools.cs — the Claude chat panel inside the Revit window. Loads this file as an embedded resource and generates its Anthropic tool definitions from it. Calls RevitHttpServer.Route() directly (in-process, via RevitApiExecutor/ExternalEvent) — it never goes over HTTP, so no token is involved.",
     "mcp": "revit-mcp/src/index.ts — the Node MCP server for Claude Desktop. Goes over authenticated HTTP. NOT yet generated from this manifest; see tsCoverage on each entry."
@@ -4844,10 +4844,11 @@
               "enum": [
                 "duplicate-instances",
                 "room-separation-on-wall",
-                "room-tag-outside"
+                "room-tag-outside",
+                "unplaced-rooms"
               ]
             },
-            "description": "要處理哪幾類；省略＝全部可自動修正的類型"
+            "description": "要處理哪幾類；省略＝三種警告類型（unplaced-rooms 要明確指定）"
           },
           "apply": {
             "type": "boolean",
@@ -4860,6 +4861,68 @@
             "maximum": 5000,
             "default": 500,
             "description": "一次最多修幾筆"
+          }
+        }
+      }
+    },
+    {
+      "name": "revit_qc_report",
+      "method": "POST",
+      "route": "/qc/report",
+      "summary": "QC 報告（不改模型）：警告依描述／樓層／工作集分組、重複元件、房間（未放置、未封閉、未命名、缺編號）、CAD 匯入與未釘住的連結、「其他」開頭仍在圖紙清單的圖紙；給 folder 另寫 HTML／JSON／CSV。",
+      "readOnly": true,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_qc_report",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "QC 項目；independently implemented",
+      "notes": "不改模型，但 folder 非空時會寫檔（並建立資料夾）。compareTo 給上一份 JSON 可比對增減。",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "checks": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "warnings",
+                "duplicates",
+                "rooms",
+                "cad",
+                "sheets"
+              ]
+            },
+            "description": "省略＝全部"
+          },
+          "folder": {
+            "type": "string",
+            "description": "報告輸出資料夾；省略＝只回傳結果"
+          },
+          "compareTo": {
+            "type": "string",
+            "description": "上一份報告 .json 路徑"
+          },
+          "limit": {
+            "type": "integer",
+            "default": 200,
+            "description": "回傳的明細筆數（檔案裡是全部）"
+          },
+          "genericRoomNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "視為未命名的房間名稱，預設 [\"房間\",\"Room\"]"
+          },
+          "discussionPrefix": {
+            "type": "string",
+            "default": "其他",
+            "description": "討論用圖紙的圖號開頭"
           }
         }
       }

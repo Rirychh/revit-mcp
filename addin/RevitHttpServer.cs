@@ -462,6 +462,7 @@ namespace RevitMcpAddin
 
                 // ── 模型健檢／效能／警告 ─────────────────────
                 "/qc/health"        when method == "GET"  => new ModelQcHandler(doc).Health(qs),
+                "/qc/report"        when method == "POST" => new QcReportHandler(doc).Report(body),
                 "/qc/performance"   when method == "POST" => new ModelQcHandler(doc).Performance(body),
                 "/warnings"         when method == "GET"  => new WarningsHandler(doc).List(qs),
                 "/warnings/resolve" when method == "POST" => new WarningsHandler(doc).Resolve(body),
