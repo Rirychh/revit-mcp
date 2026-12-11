@@ -423,6 +423,8 @@ namespace RevitMcpAddin
                 "/sheets/starting-view"   when method == "POST" => new SheetHandler(doc).SetStartingView(body),
                 "/sheets/export-pdf"      when method == "POST" => new SheetHandler(doc).ExportPdf(body),
                 "/sheets/revision-notes"  when method == "POST" => new SheetHandler(doc).RevisionNotes(body),
+                "/sheets/build-set"       when method == "POST" => new SheetSetHandler(doc).BuildSet(body),
+                "/sheets/align-viewports" when method == "POST" => new SheetSetHandler(doc).AlignViewports(body),
                 "/revisions"              when method == "GET"  => new SheetHandler(doc).ListRevisions(),
                 "/revisions/cloud-notes"  when method == "POST" => new SheetHandler(doc).CloudNotes(body),
 
