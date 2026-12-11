@@ -3,8 +3,8 @@
   "title": "Revit MCP tool manifest — single source of truth",
   "authority": "RevitHttpServer.Route() in RevitHttpServer.cs is the authoritative capability list. Every arm of that routing table has exactly one entry in tools[]. If you add a route, add an entry here in the same commit.",
   "naming": "Tool names follow the TypeScript MCP server (revit-mcp/src/tools/*.ts), because those are the names the user already calls from Claude Desktop. Where a route had no TS tool, a new name was coined in the same revit_<verb>_<noun> style.",
-  "routeArmCount": 169,
-  "toolCount": 169,
+  "routeArmCount": 170,
+  "toolCount": 170,
   "consumers": {
     "panel": "RevitMcpAddin Ai/RevitTools.cs — the Claude chat panel inside the Revit window. Loads this file as an embedded resource and generates its Anthropic tool definitions from it. Calls RevitHttpServer.Route() directly (in-process, via RevitApiExecutor/ExternalEvent) — it never goes over HTTP, so no token is involved.",
     "mcp": "revit-mcp/src/index.ts — the Node MCP server for Claude Desktop. Goes over authenticated HTTP. NOT yet generated from this manifest; see tsCoverage on each entry."
@@ -9378,6 +9378,191 @@
         "required": [
           "name",
           "pointsMm"
+        ]
+      }
+    },
+    {
+      "name": "revit_family_constraints",
+      "method": "POST",
+      "route": "/families/constraints",
+      "summary": "族群編輯器參數化：在輪廓族建參考平面、長度參數、標籤尺寸與 EQ，輪廓頂點用參考平面交點描述、水平／垂直邊自動上鎖，建類型並做彎曲測試後存 .rfa（覆寫前備份），可載入專案。apply=false 預檢。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_family_constraints",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "族群編輯器參數化；independently implemented",
+      "notes": "族檔存檔後不在 revit_undo 範圍內（覆寫前會備份成 .bak_時間戳）；載入專案那一步包成 TransactionGroup「MCP: revit_family_constraints」。彎曲測試失敗就不存檔。斜邊不上鎖。",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "族名（新族必填；會套 naming.json 的 profilePrefix）"
+          },
+          "folder": {
+            "type": "string",
+            "description": "存檔資料夾"
+          },
+          "source": {
+            "type": "string",
+            "description": "改既有 .rfa（省略＝用輪廓樣板新建）"
+          },
+          "template": {
+            "type": "string",
+            "description": "族樣板名稱或路徑（預設公制輪廓）"
+          },
+          "xPlanes": {
+            "type": "array",
+            "description": "垂直參考平面",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "offsetMm": {
+                  "type": "number"
+                },
+                "from": {
+                  "type": "string",
+                  "description": "origin 或先前定義的平面名"
+                }
+              },
+              "required": [
+                "name",
+                "offsetMm"
+              ]
+            }
+          },
+          "yPlanes": {
+            "type": "array",
+            "description": "水平參考平面",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "offsetMm": {
+                  "type": "number"
+                },
+                "from": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "offsetMm"
+              ]
+            }
+          },
+          "parameters": {
+            "type": "array",
+            "description": "長度參數",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "instance": {
+                  "type": "boolean",
+                  "default": false
+                },
+                "valueMm": {
+                  "type": "number"
+                },
+                "formula": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name"
+              ]
+            }
+          },
+          "dimensions": {
+            "type": "array",
+            "description": "尺寸",
+            "items": {
+              "type": "object",
+              "properties": {
+                "between": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "minItems": 2
+                },
+                "label": {
+                  "type": "string",
+                  "description": "綁的參數（只限兩平面一段）"
+                },
+                "equal": {
+                  "type": "boolean",
+                  "description": "多段 EQ"
+                }
+              },
+              "required": [
+                "between"
+              ]
+            }
+          },
+          "profile": {
+            "type": "array",
+            "description": "封閉輪廓頂點 [垂直平面名, 水平平面名]，首尾自動相接",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            }
+          },
+          "types": {
+            "type": "array",
+            "description": "類型",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "values": {
+                  "type": "object",
+                  "description": "{參數: mm}"
+                }
+              },
+              "required": [
+                "name"
+              ]
+            }
+          },
+          "flexTest": {
+            "type": "boolean",
+            "default": true,
+            "description": "逐一切換類型重生，失敗就不存檔"
+          },
+          "load": {
+            "type": "boolean",
+            "default": true,
+            "description": "存檔後載入目前專案"
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "description": "false＝預檢，true＝執行"
+          }
+        },
+        "required": [
+          "name"
         ]
       }
     },

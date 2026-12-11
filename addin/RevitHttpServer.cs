@@ -555,6 +555,7 @@ namespace RevitMcpAddin
                 "/stairs"              when method == "POST" => new StairsSweepHandler(doc).Stairs(body),
                 "/railings"            when method == "POST" => new StairsSweepHandler(doc).Railings(body),
                 "/families/profile"    when method == "POST" => new StairsSweepHandler(doc).ProfileFamily(body),
+                "/families/constraints" when method == "POST" => new FamilyConstraintsHandler(doc).Build(body),
                 "/sweeps"              when method == "POST" => new StairsSweepHandler(doc).Sweeps(body),
                 "/areas"               when method == "POST" => new AreaCurtainHandler(doc).Areas(body),
                 "/curtain"             when method == "POST" => new AreaCurtainHandler(doc).Curtain(body),
