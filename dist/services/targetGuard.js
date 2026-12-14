@@ -21,7 +21,8 @@ import { discoverInstances, describeInstance, getExplicitTarget, setSelectedPort
  *    否則 activate_document 要指定的正好是「還不是作用中」的那個檔，必然被擋死。
  *    仍然保留所有防護：對不到、對到多個、忙碌中、鎖定檔被換掉，一律擋下。
  */
-const SKIP = new Set(["revit_use_instance", "revit_list_instances"]);
+// revit_dwg_to_dxf 只處理檔案、不碰 Revit，不需要指定 document
+const SKIP = new Set(["revit_use_instance", "revit_list_instances", "revit_dwg_to_dxf"]);
 /** 工具的 inputSchema 自己是否已經宣告 document（zod object 或 raw shape 物件）。 */
 function declaresDocument(schema) {
     if (!schema || typeof schema !== "object")
