@@ -72,7 +72,7 @@ export function registerStairsSweepTools(server: McpServer): void {
   const plane = z.object({ name: z.string(), offsetMm: z.number(), from: z.string().optional() }).strict();
   server.registerTool("revit_family_constraints", {
     title: "Parametric profile family (reference planes, labels, locks)",
-    description: "族群編輯器參數化：建參考平面（xPlanes 垂直／yPlanes 水平，offsetMm 相對 from，from 省略＝原點）、長度參數、尺寸（between 兩個平面＋label 綁參數，或多個平面＋equal 做 EQ）。\nprofile 用 [垂直平面名, 水平平面名] 描述封閉輪廓頂點，水平／垂直邊自動對齊上鎖（斜邊不鎖）。types 建類型（values 單位 mm），flexTest（預設 true）逐一切換類型重生，失敗就不存檔。\n存成 .rfa（覆寫前備份 .bak_時間戳），load=true 載入專案。source 給既有 .rfa 時改它。apply=false（預設）只預檢。",
+    description: "族群編輯器參數化：建參考平面（xPlanes 垂直／yPlanes 水平，offsetMm 相對 from，from 省略＝原點）、長度參數、尺寸（between 兩個平面＋label 綁參數，或多個平面＋equal 做 EQ）。\nprofile 用 [垂直平面名, 水平平面名] 描述封閉輪廓頂點，水平／垂直邊自動對齊上鎖（斜邊不鎖）。between 與 profile 裡可寫 \"origin\" 指樣板的原點參考平面，不用另建偏移 0 的平面。types 建類型（values 單位 mm），flexTest（預設 true）逐一切換類型重生，失敗就不存檔。\n存成 .rfa（覆寫前備份 .bak_時間戳），load=true 載入專案。source 給既有 .rfa 時改它。apply=false（預設）只預檢。",
     inputSchema: z.object({
       name: z.string().min(1),
       folder: z.string().optional(),
