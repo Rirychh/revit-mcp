@@ -73,6 +73,27 @@ export function registerStairsSweepTools(server: McpServer): void {
     }).strict(), annotations: W,
   }, async (a) => { try { return ok(await revitRequest<Any>("post", "/families/profile", undefined, a, LONG)); } catch (e) { return err(e); } });
 
+  const plane = z.object({ name: z.string(), offsetMm: z.number(), from: z.string().optional() }).strict();
+  server.registerTool("revit_family_constraints", {
+    title: "Parametric profile family (reference planes, labels, locks)",
+    description: "族群編輯器參數化：建參考平面（xPlanes 垂直／yPlanes 水平，offsetMm 相對 from，from 省略＝原點）、長度參數、尺寸（between 兩個平面＋label 綁參數，或多個平面＋equal 做 EQ）。\nprofile 用 [垂直平面名, 水平平面名] 描述封閉輪廓頂點，水平／垂直邊自動對齊上鎖（斜邊不鎖）。types 建類型（values 單位 mm），flexTest（預設 true）逐一切換類型重生，失敗就不存檔。\n存成 .rfa（覆寫前備份 .bak_時間戳），load=true 載入專案。source 給既有 .rfa 時改它。apply=false（預設）只預檢。",
+    inputSchema: z.object({
+      name: z.string().min(1),
+      folder: z.string().optional(),
+      source: z.string().optional(),
+      template: z.string().optional(),
+      xPlanes: z.array(plane).optional(),
+      yPlanes: z.array(plane).optional(),
+      parameters: z.array(z.object({ name: z.string(), instance: z.boolean().optional(), valueMm: z.number().optional(), formula: z.string().optional() }).strict()).optional(),
+      dimensions: z.array(z.object({ between: z.array(z.string()).min(2), label: z.string().optional(), equal: z.boolean().optional() }).strict()).optional(),
+      profile: z.array(z.array(z.string()).length(2)).optional(),
+      types: z.array(z.object({ name: z.string(), values: z.record(z.number()).optional() }).strict()).optional(),
+      flexTest: z.boolean().default(true),
+      load: z.boolean().default(true),
+      apply: z.boolean().default(false),
+    }).strict(), annotations: W,
+  }, async (a) => { try { return ok(await revitRequest<Any>("post", "/families/constraints", undefined, a, LONG)); } catch (e) { return err(e); } });
+
   server.registerTool("revit_create_sweeps", {
     title: "Create sweeps",
     description: "建立掃掠：\n- kind wallSweep 牆飾條／wallReveal 分割縫：wallIds、typeName（類型）、profile（輪廓族: 類型，省略沿用類型的輪廓）、heightMm（離牆底或牆頂 measuredFrom 的距離）、side exterior／interior、offsetMm（離牆面）、vertical（垂直飾條）。\n- kind slabEdge 樓板邊緣：hostIds＝樓板 id，沿頂面外圍每條邊。\n- kind fascia 封簷板／gutter 排水溝：hostIds＝屋頂 id，沿最低的水平簷口邊。\n樓板邊緣、封簷板、排水溝的輪廓跟著類型；要換輪廓請先用 revit_duplicate_type 複製類型再改「輪廓」類型參數。apply=false（預設）只預檢並列出可用類型與輪廓；任何錯誤整批回滾。",
