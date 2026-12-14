@@ -62,18 +62,41 @@ Args:
   - duplicate-instances：同位置重複實例 → 保留 id 最小者（或帶有門窗等寄宿元件者），刪除其餘；有寄宿元件或已釘選的不刪
   - room-separation-on-wall：房間分隔線與房間邊界牆重疊 → 線完全落在牆厚內且牆為房間邊界時才刪除分隔線
   - room-tag-outside：房間標籤在房間外 → 移到房間點（房間點本身在房間外則跳過）
+  - unplaced-rooms：未放置的房間 → 刪除（不是警告，要在 kinds 明確指定才會處理）
 群組內元素一律跳過，不解除群組。每個修正獨立交易，失敗只回復該筆、不彈對話框。
 Args:
-  - kinds: 要處理的類型（省略 = 全部三種）
+  - kinds: 要處理的類型（省略 = 三種警告類型，不含 unplaced-rooms）
   - apply: false = 預檢（列出將刪除／移動的元件，不改模型）；確認後再用 true 執行
   - maxFixes: 單次最多執行幾筆（預設 500）`,
     inputSchema: z.object({
-      kinds: z.array(z.enum(["duplicate-instances", "room-separation-on-wall", "room-tag-outside"])).optional(),
+      kinds: z.array(z.enum(["duplicate-instances", "room-separation-on-wall", "room-tag-outside", "unplaced-rooms"])).optional(),
       apply: z.boolean().default(false),
       maxFixes: z.number().int().min(1).max(5000).default(500),
     }).strict(),
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
   }, async (a) => { try { return ok(await revitRequest<Any>("post", "/warnings/resolve", undefined, a, LONG)); } catch (e) { return err(e); } });
+
+  server.registerTool("revit_qc_report", {
+    title: "QC report",
+    description: `QC 報告（不改模型）：警告依描述／樓層／工作集分組、重複元件、房間（未放置、未封閉、未命名、缺編號）、CAD 匯入與未釘住的連結、「其他」開頭仍在圖紙清單的圖紙。
+給 folder 時另寫 HTML／JSON／CSV；compareTo 給上一份 .json 可比對增減。可自動修正的用 revit_resolve_warnings。
+Args:
+  - checks: warnings｜duplicates｜rooms｜cad｜sheets（省略＝全部）
+  - folder: 報告輸出資料夾（省略＝只回傳結果）
+  - compareTo: 上一份報告 .json 路徑
+  - limit: 回傳的明細筆數（預設 200；檔案裡是全部）
+  - genericRoomNames: 視為未命名的房間名稱（預設 ["房間","Room"]）
+  - discussionPrefix: 討論用圖紙的圖號開頭（預設「其他」）`,
+    inputSchema: z.object({
+      checks: z.array(z.enum(["warnings", "duplicates", "rooms", "cad", "sheets"])).optional(),
+      folder: z.string().optional(),
+      compareTo: z.string().optional(),
+      limit: z.number().int().min(0).max(5000).default(200),
+      genericRoomNames: z.array(z.string()).optional(),
+      discussionPrefix: z.string().optional(),
+    }).strict(),
+    annotations: R,
+  }, async (a) => { try { return ok(await revitRequest<Any>("post", "/qc/report", undefined, a, LONG)); } catch (e) { return err(e); } });
 
   server.registerTool("revit_purge_scan", {
     title: "Scan for unplaced families",
