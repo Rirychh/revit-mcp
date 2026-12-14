@@ -13525,6 +13525,59 @@
       }
     },
     {
+      "method": "POST",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "name": "revit_floor_shape_points",
+      "route": "/floors/shape-points",
+      "summary": "樓板形狀編輯（做斜板）：給 [[x,y,zMm]] 點，靠近既有頂點的改高程、其餘在樓板內加點；zMm 為相對樓層的頂面高程。",
+      "tsTool": "revit_floor_shape_points",
+      "source": "v1.11.6（2026-12 樓板形狀點）；independently implemented",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "floorId": {
+            "type": "integer",
+            "description": "Floor element id"
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 3,
+              "maxItems": 3
+            },
+            "description": "[[x,y,zMm],...] mm; zMm = top relative to the floor's level"
+          },
+          "resetShape": {
+            "type": "boolean",
+            "default": false
+          },
+          "vertexTolMm": {
+            "type": "number",
+            "default": 50
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "required": [
+          "floorId"
+        ]
+      }
+    },
+    {
       "name": "revit_toposolid_type",
       "method": "POST",
       "route": "/site/toposolid/type",

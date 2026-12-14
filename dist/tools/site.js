@@ -101,6 +101,31 @@ apply=false (default) = preflight; apply=true edits in one transaction and retur
             return errOut(e);
         }
     });
+    // ── revit_floor_shape_points ────────────────────────────────────────────
+    server.registerTool("revit_floor_shape_points", {
+        title: "Floor shape points (sloped floor)",
+        description: `樓板形狀編輯（修改子元素），用來把平樓板做成斜板／不規則坡面，仍然是「樓板」品類、照常進樓板面積明細表（面積為水平投影）。
+points: [[x,y,zMm],...] — x,y 為內部座標 mm（同 revit_create_floors）；zMm = 頂面高程，相對樓板所在樓層（mm）。例：1FL 樓層高程 +2000、要做到 +1300 → zMm = -700。
+點距離既有形狀頂點（含邊界角點）≤ vertexTolMm（預設 50）時改該頂點高程；其餘點在樓板內新增。點在外框外或開口內列在 failed，不影響其他點。
+resetShape=true 先清掉既有形狀點。做坡面時把邊界每個角點都給高程，中間再加點。
+apply=false（預設）只預檢：回報會改幾個頂點、新增幾點、哪些點在樓板外；apply=true 在一個交易內執行。
+相近：地形實體的高程點用 revit_edit_toposolid。`,
+        inputSchema: z.object({
+            floorId: z.number().int().describe("Floor element id"),
+            points: z.array(z.array(z.number()).length(3)).optional().describe("[[x,y,zMm],...] mm, zMm relative to the floor's level"),
+            resetShape: z.boolean().default(false),
+            vertexTolMm: z.number().positive().default(50),
+            apply: z.boolean().default(false),
+        }).strict(),
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    }, async (a) => {
+        try {
+            return ok(await revitRequest("post", "/floors/shape-points", undefined, a, LONG));
+        }
+        catch (e) {
+            return errOut(e);
+        }
+    });
     // ── revit_toposolid_type ────────────────────────────────────────────────
     server.registerTool("revit_toposolid_type", {
         title: "Toposolid type: thickness + variable layer",
