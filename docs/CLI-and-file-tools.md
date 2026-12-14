@@ -46,7 +46,8 @@ pipeline.json 的格式是 `{ "label", "document", "steps": [ { "tool", "args" }
 | 工具 | 讀什麼 | 主要用途 |
 |---|---|---|
 | `revit_ifc_query` | .ifc（IFC2X3／IFC4／IFC4X3） | summary 結構與數量、elements 篩元件帶屬性、properties 單一元件、sum 依樓層／類型加總數量 |
-| `revit_cad_takeoff` | .dxf（裝了 ODA File Converter 時也收 .dwg） | 圖層統計、圖塊 BOM（可依屬性分組）、曲線長度與封閉面積（凸度弧精確計算）、假尺寸、文字搜尋 |
+| `revit_dwg_to_dxf` | .dwg（單檔或資料夾批次） | DWG 轉 DXF；預設只預覽，apply=true 才寫檔；已有 DXF 預設略過；不改動原 DWG |
+| `revit_cad_takeoff` | .dxf／.dwg（DWG 自動轉檔） | 圖層統計、圖塊 BOM（可依屬性分組）、曲線長度與封閉面積（凸度弧精確計算）、假尺寸、文字搜尋 |
 | `revit_compare_sheet_pdfs` | 兩次出圖的 PDF | 逐張配對（檔名或圖號）、文字與向量差異、變動範圍 mm、紅框標註 PNG；沒有 PyMuPDF 時退回雜湊比對 |
 
 出圖比對流程：
@@ -62,9 +63,33 @@ flowchart LR
 限制：
 
 - IFC 數量（Qto_*）要在 Revit 匯出 IFC 時勾「匯出基礎數量」才有；沒有時 sum 會回報缺值數。
-- DXF 只算模型空間；圖塊內的線不展開計長，圖塊用 blocks 計數。DWG 需要 ODA File Converter（免費）或先另存 DXF。
+- DXF 只算模型空間；圖塊內的線不展開計長，圖塊用 blocks 計數。
 - PDF 向量比對需要 Python＋PyMuPDF（`pip install pymupdf`）；出圖日期、時間預設忽略。
+
+## DWG 轉 DXF
+
+```mermaid
+flowchart LR
+  DWG[.dwg] --> F{找轉檔程式}
+  F -- 1 環境變數 REVIT_MCP_DWG2DXF --> X[指定的程式]
+  F -- 2 有裝 --> ODA[ODA File Converter]
+  F -- 3 有裝 --> LD[LibreDWG dwg2dxf<br/>%LOCALAPPDATA%\revit-mcp\tools]
+  F -- 都沒有 --> E[回報安裝方式]
+  X --> DXF[.dxf] --> T[revit_cad_takeoff]
+  ODA --> DXF
+  LD --> DXF
+```
+
+安裝 LibreDWG（免管理員權限，約 13 MB）：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\install-libredwg.ps1
+```
+
+腳本下載 GitHub 官方 release，核對官方 dist.sha256 一致才解壓；不一致就刪掉下載檔、不安裝。
+LibreDWG 是 GNU 專案（GPLv3），這裡只當外部程式呼叫，revit-mcp 的程式碼沒有連結或內含它。
+2026-12-14 實測：2437 南基地 13 個 DWG（B2～L8）轉出的 DXF，與既有 DXF 的物件數、各圖層長度／面積、圖塊、文字比對結果一致。
 
 ## 測試
 
-`node test_file_tools.mjs`：固定樣本（test/fixtures）→ 固定答案，22 項。改到讀取或判斷規則後先跑，全部通過才用。
+`node test_file_tools.mjs`：固定樣本（test/fixtures）→ 固定答案，26 項（沒有 DWG 轉檔程式的電腦會略過其中 3 項）。改到讀取或判斷規則後先跑，全部通過才用。

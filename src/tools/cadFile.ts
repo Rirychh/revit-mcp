@@ -7,7 +7,7 @@
  */
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { existsSync, readdirSync, mkdtempSync, statSync } from "node:fs";
+import { existsSync, readdirSync, mkdtempSync, mkdirSync, statSync } from "node:fs";
 import { join, basename, extname, dirname } from "node:path";
 import { tmpdir } from "node:os";
 import { execFileSync } from "node:child_process";
@@ -17,31 +17,66 @@ const txt = (o: unknown) => ({ content: [{ type: "text" as const, text: typeof o
 const fail = (m: string) => ({ ...txt(`Error: ${m}`), isError: true });
 const r3 = (n: number) => Math.round(n * 1000) / 1000;
 
-/** 找 ODA File Converter（免費，Open Design Alliance）；沒裝回 null。 */
-export function findOda(): string | null {
+export type DwgConverter = { kind: "oda" | "libredwg" | "custom"; exe: string };
+
+/**
+ * 找 DWG→DXF 轉檔程式，順序：環境變數 REVIT_MCP_DWG2DXF → ODA File Converter → LibreDWG dwg2dxf。
+ * LibreDWG（GNU，GPLv3）免安裝：scripts/install-libredwg.ps1 會下載官方 release、核對 SHA-256，
+ * 解壓到 %LOCALAPPDATA%\revit-mcp\tools\libredwg-<版本>。這裡只把它當外部程式呼叫，不連結它的程式碼。
+ */
+export function findDwgConverter(): DwgConverter | null {
+  const env = process.env.REVIT_MCP_DWG2DXF;
+  if (env && existsSync(env)) return { kind: /oda/i.test(basename(env)) ? "oda" : /dwg2dxf/i.test(basename(env)) ? "libredwg" : "custom", exe: env };
   const roots = [process.env.ProgramFiles, process.env["ProgramFiles(x86)"]].filter(Boolean).map((p) => join(p!, "ODA"));
   for (const r of roots) {
     if (!existsSync(r)) continue;
     for (const d of readdirSync(r).sort().reverse()) {
       const exe = join(r, d, "ODAFileConverter.exe");
-      if (existsSync(exe)) return exe;
+      if (existsSync(exe)) return { kind: "oda", exe };
     }
+  }
+  const tools = join(process.env.LOCALAPPDATA ?? "", "revit-mcp", "tools");
+  if (existsSync(tools)) {
+    for (const d of readdirSync(tools).filter((n) => /^libredwg/i.test(n)).sort().reverse()) {
+      const exe = join(tools, d, "dwg2dxf.exe");
+      if (existsSync(exe)) return { kind: "libredwg", exe };
+    }
+  }
+  for (const dir of (process.env.PATH ?? "").split(";")) {
+    const exe = join(dir, "dwg2dxf.exe");
+    if (dir && existsSync(exe)) return { kind: "libredwg", exe };
   }
   return null;
 }
 
+export const NO_CONVERTER =
+  "這台電腦沒有 DWG 轉 DXF 的程式。可選：(1) 執行 revit-mcp 資料夾裡的 scripts\\install-libredwg.ps1（免費、免安裝，約 13 MB）；" +
+  "(2) 安裝免費的 ODA File Converter（opendesign.com）；(3) 在 AutoCAD 另存成 DXF；" +
+  "(4) 圖已連結進開著的 Revit 時，改用 revit_cad_extract。";
+
+/** 把一個 DWG 轉成 DXF 存到 outDir，回傳 DXF 路徑與轉檔程式的訊息。 */
+export function convertDwg(dwg: string, outDir: string, conv = findDwgConverter()): { dxf: string; converter: DwgConverter; log: string } {
+  if (!conv) throw new Error(NO_CONVERTER);
+  const dxf = join(outDir, basename(dwg, extname(dwg)) + ".dxf");
+  let log = "";
+  try {
+    if (conv.kind === "oda") {
+      // 參數：輸入資料夾 輸出資料夾 版本 格式 遞迴 稽核 篩選
+      execFileSync(conv.exe, [dirname(dwg), outDir, "ACAD2018", "DXF", "0", "1", basename(dwg)], { timeout: 300_000, windowsHide: true });
+    } else {
+      // dwg2dxf 把警告寫到 stderr，成功時 exit 0
+      log = execFileSync(conv.exe, ["-y", "-o", dxf, dwg], { timeout: 300_000, windowsHide: true, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }) ?? "";
+    }
+  } catch (e) {
+    const err = e as { stderr?: string | Buffer; message?: string };
+    throw new Error(`轉檔失敗（${conv.kind}）：${String(err.stderr ?? err.message ?? e).trim().split("\n").slice(-3).join(" ")}`);
+  }
+  if (!existsSync(dxf)) throw new Error(`轉檔程式（${conv.kind}）沒有產生 ${dxf}。`);
+  return { dxf, converter: conv, log };
+}
+
 function dwgToDxf(dwg: string): string {
-  const oda = findOda();
-  if (!oda) throw new Error(
-    "這台電腦沒有可把 DWG 轉成 DXF 的程式。可選：(1) 在 AutoCAD 另存成 DXF 再給路徑；" +
-    "(2) 安裝免費的 ODA File Converter（opendesign.com），裝好後這支工具會自動使用；" +
-    "(3) 圖已連結進開著的 Revit 時，改用 revit_cad_extract。");
-  const out = mkdtempSync(join(tmpdir(), "revit-mcp-dwg-"));
-  // 參數：輸入資料夾 輸出資料夾 版本 格式 遞迴 稽核 篩選
-  execFileSync(oda, [dirname(dwg), out, "ACAD2018", "DXF", "0", "1", basename(dwg)], { timeout: 180_000, windowsHide: true });
-  const dxf = join(out, basename(dwg, extname(dwg)) + ".dxf");
-  if (!existsSync(dxf)) throw new Error(`ODA 轉檔沒有產生 ${dxf}。`);
-  return dxf;
+  return convertDwg(dwg, mkdtempSync(join(tmpdir(), "revit-mcp-dwg-"))).dxf;
 }
 
 const cache = new Map<string, DxfDoc>();
@@ -81,9 +116,10 @@ export function dimCheck(e: DxfEntity, tolerance: number): null | { measured: nu
 }
 
 export function registerCadFileTools(server: McpServer): void {
+  registerDwgToDxf(server);
   server.registerTool("revit_cad_takeoff", {
     title: "CAD takeoff / BOM / dimension audit from DXF or DWG (no Revit needed)",
-    description: `直接讀 DXF（有裝 ODA File Converter 時也可給 DWG）算數字，不需要開 Revit／AutoCAD。數字全由幾何算出，不靠看圖估。
+    description: `直接讀 DXF（有 DWG 轉檔程式〔LibreDWG 或 ODA〕時也可直接給 DWG，會自動轉檔）算數字，不需要開 Revit／AutoCAD。數字全由幾何算出，不靠看圖估。
 mode：
 - summary：圖檔版本、單位、各圖層的物件數、曲線總長、封閉面積、圖塊數
 - blocks：圖塊數量表（BOM），可依圖層分開；attrTag 指定屬性標籤時再依屬性值分組（例如門型號）
@@ -190,6 +226,70 @@ layers 可用萬用字元（A-WALL*、*門*）。只算模型空間；圖塊內�
         }
       }
       return txt({ ...meta, matched: hits.length, items: hits.slice(0, a.limit) });
+    } catch (e) {
+      return fail(e instanceof Error ? e.message : String(e));
+    }
+  });
+}
+
+/** revit_dwg_to_dxf：DWG 批次轉 DXF（不需要 AutoCAD／Revit）。 */
+function registerDwgToDxf(server: McpServer): void {
+  server.registerTool("revit_dwg_to_dxf", {
+    title: "Convert DWG to DXF (no AutoCAD needed)",
+    description: `把 DWG 轉成 DXF，可給單一檔案或整個資料夾（批次）。不需要 AutoCAD 或 Revit。
+轉檔程式依序找：環境變數 REVIT_MCP_DWG2DXF、ODA File Converter、LibreDWG dwg2dxf（scripts\\install-libredwg.ps1 可一鍵安裝）。
+- outFolder：輸出資料夾；不給就放在原檔旁邊
+- overwrite：已有同名 DXF 時是否覆寫（預設 false＝略過）
+- apply：false（預設）只列出會轉哪些檔、輸出到哪裡；true 才實際轉檔
+只會新增 DXF 檔，不會改動原本的 DWG。轉好的 DXF 可直接給 revit_cad_takeoff 算量。`,
+    inputSchema: z.object({
+      path: z.string().describe("DWG 檔或含 DWG 的資料夾"),
+      outFolder: z.string().optional(),
+      recursive: z.boolean().default(false).describe("資料夾模式時是否含子資料夾"),
+      overwrite: z.boolean().default(false),
+      apply: z.boolean().default(false),
+    }).strict(),
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  }, async (a) => {
+    try {
+      if (!existsSync(a.path)) return fail(`找不到：${a.path}`);
+      const list: string[] = [];
+      const walk = (dir: string) => {
+        for (const n of readdirSync(dir)) {
+          const p = join(dir, n);
+          if (statSync(p).isDirectory()) { if (a.recursive) walk(p); }
+          else if (extname(n).toLowerCase() === ".dwg") list.push(p);
+        }
+      };
+      if (statSync(a.path).isDirectory()) walk(a.path);
+      else if (extname(a.path).toLowerCase() === ".dwg") list.push(a.path);
+      if (!list.length) return fail("沒有找到 .dwg 檔。");
+      const conv = findDwgConverter();
+      const plan = list.map((src) => {
+        const outDir = a.outFolder ?? dirname(src);
+        const dxf = join(outDir, basename(src, extname(src)) + ".dxf");
+        return { src, outDir, dxf, exists: existsSync(dxf) };
+      });
+      if (!a.apply) {
+        return txt({ preview: true, converter: conv ?? null, note: conv ? undefined : NO_CONVERTER,
+          files: plan.map((p) => ({ dwg: p.src, dxf: p.dxf, action: p.exists && !a.overwrite ? "略過（已有 DXF）" : p.exists ? "覆寫" : "新增" })),
+          next: "確認後帶 apply=true 執行。" });
+      }
+      if (!conv) return fail(NO_CONVERTER);
+      const results: { dwg: string; dxf: string; status: string; ms?: number; sizeKb?: number; error?: string }[] = [];
+      for (const p of plan) {
+        if (p.exists && !a.overwrite) { results.push({ dwg: p.src, dxf: p.dxf, status: "skipped" }); continue; }
+        mkdirSync(p.outDir, { recursive: true });
+        const t0 = Date.now();
+        try {
+          convertDwg(p.src, p.outDir, conv);
+          results.push({ dwg: p.src, dxf: p.dxf, status: "converted", ms: Date.now() - t0, sizeKb: Math.round(statSync(p.dxf).size / 1024) });
+        } catch (e) {
+          results.push({ dwg: p.src, dxf: p.dxf, status: "failed", error: e instanceof Error ? e.message : String(e) });
+        }
+      }
+      const n = (s: string) => results.filter((r) => r.status === s).length;
+      return txt({ converter: conv, converted: n("converted"), skipped: n("skipped"), failed: n("failed"), results });
     } catch (e) {
       return fail(e instanceof Error ? e.message : String(e));
     }

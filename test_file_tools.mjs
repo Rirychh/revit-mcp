@@ -81,5 +81,23 @@ const near = (x, y, tol = 1e-3) => Math.abs(x - y) <= tol;
   check("雜湊退路：A101 有變動", h.method === "hash" && h.changed.some((x) => x.key === "A101"), h);
 }
 
+// ── DWG 轉 DXF（sample.dwg 由 sample.dxf 經 LibreDWG dxf2dwg 產生）──
+{
+  const out = mkdtempSync(join(tmpdir(), "dwg-test-"));
+  const pv = await call("revit_dwg_to_dxf", { path: F("sample.dwg"), outFolder: out });
+  check("DWG 轉檔預覽不寫檔", pv.preview === true && !existsSync(join(out, "sample.dxf")), pv);
+  if (!pv.converter) {
+    console.log("  SKIP  這台電腦沒有 DWG 轉檔程式（scripts/install-libredwg.ps1），略過實際轉檔測試");
+  } else {
+    const r = await call("revit_dwg_to_dxf", { path: F("sample.dwg"), outFolder: out, apply: true });
+    check("DWG 轉檔成功", r.converted === 1 && existsSync(join(out, "sample.dxf")), r);
+    const again = await call("revit_dwg_to_dxf", { path: F("sample.dwg"), outFolder: out, apply: true });
+    check("已有 DXF 預設略過", again.skipped === 1, again);
+    const m = await call("revit_cad_takeoff", { path: F("sample.dwg"), mode: "measure", layers: ["A-*"] });
+    const room = m.layers.find((l) => l.layer === "A-ROOM");
+    check("直接給 DWG 算量＝DXF 原值", near(room?.length, 18000 + 2000 + Math.PI * 1000, 0.01) && near(room?.closedArea, 20_000_000 + Math.PI * 1e6 / 2, 0.01), room);
+  }
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

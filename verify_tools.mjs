@@ -49,7 +49,7 @@ const declared = new Map(manifest.tools.map((t) => [t.name, t]));
 const EXPECTED_EXTRA = new Set(["revit_list_instances", "revit_use_instance", "revit_toolsets",
   "revit_apply_table", "revit_save_pipeline_button",
   // 不需要 Revit 的檔案工具（MCP 端直接讀檔）：IFC 查詢、DXF／DWG 算量、出圖 PDF 比對
-  "revit_ifc_query", "revit_cad_takeoff", "revit_compare_sheet_pdfs"]);
+  "revit_ifc_query", "revit_cad_takeoff", "revit_compare_sheet_pdfs", "revit_dwg_to_dxf"]);
 
 const missing = [...declared.keys()].filter((n) => !live.has(n));
 const extra = [...live.keys()].filter((n) => !declared.has(n) && !EXPECTED_EXTRA.has(n));
