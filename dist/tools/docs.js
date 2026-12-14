@@ -307,6 +307,7 @@ Use before a UI-only command such as Manage > Design Options > Add to Set.`,
             document: docArg,
             elementIds: z.array(z.number().int()).min(1).max(5000),
             zoom: z.boolean().default(false),
+            viewId: z.number().int().optional().describe("Open this view first, then select/zoom. Omitted: if all elements belong to one view (detail items, filled regions…) that view is opened"),
         }).strict(),
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     }, async (a) => {

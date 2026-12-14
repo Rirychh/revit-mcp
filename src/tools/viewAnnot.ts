@@ -218,6 +218,21 @@ apply=false（預設）預檢：回報會用哪種做法（keepsElementId）、�
     try { return ok(await revitRequest<Any>("post", "/filled-regions/edit-boundary", undefined, a, LONG)); } catch (e) { return err(e); }
   });
 
+  server.registerTool("revit_set_draw_order", {
+    title: "Set detail draw order",
+    description: `調整詳圖元件、填滿區域、遮罩區域、詳圖線等的繪製順序（Revit「排列」）：
+action：bringToFront 移到最上層、sendToBack 移到最下層、bringForward 上移一層、sendBackward 下移一層。
+元件要在 viewId 這個視圖裡看得到；不符合的列在 skipped。
+apply=false（預設）在會回滾的交易裡實際做一次，回報前後位置 before／after（fromTop：0＝最上層，of＝視圖內詳圖元件總數；Revit 2024 以上才有），模型不變。apply=true 執行，單一交易。`,
+    inputSchema: z.object({
+      "document": z.string().optional().describe("目標文件名或路徑關鍵字；省略＝作用中文件"),
+      "viewId": z.number().int().describe("元件所在的視圖 id"),
+      "elementIds": z.array(z.number().int()).min(1).max(500).describe("要調整的元件 id"),
+      "action": z.enum(["bringToFront", "sendToBack", "bringForward", "sendBackward"]).describe("移到最上層／最下層／上移一層／下移一層"),
+      "apply": z.boolean().describe("false＝預檢（不改模型），true＝執行").default(false),
+    }).strict(), annotations: W,
+  }, async (a) => { try { return ok(await revitRequest<Any>("post", "/annotations/draw-order", undefined, a, LONG)); } catch (e) { return err(e); } });
+
   server.registerTool("revit_place_detail_components", {
     title: "Place detail components",
     description: "放詳圖元件：familyType 用「族群: 類型」（找不到會列出已載入的詳圖元件；沒載入的先用 revit_load_families），items 每筆 pointUv 與 rotationDeg。座標用視圖平面 uv（mm）：u＝視圖右方、v＝視圖上方；平面視圖的 uv 就是模型 X、Y，圖紙上是圖紙 mm。apply=false（預設）只預檢。",

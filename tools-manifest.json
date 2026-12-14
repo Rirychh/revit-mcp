@@ -5446,6 +5446,10 @@
             "type": "boolean",
             "default": false,
             "description": "縮放到選取範圍"
+          },
+          "viewId": {
+            "type": "integer",
+            "description": "先開這個視圖再選取／縮放；省略時元件都屬於同一視圖就開那個視圖"
           }
         },
         "required": [
@@ -12730,6 +12734,56 @@
         },
         "required": [
           "elementId"
+        ]
+      }
+    },
+    {
+      "name": "revit_set_draw_order",
+      "method": "POST",
+      "route": "/annotations/draw-order",
+      "summary": "調整詳圖元件／填滿區域／遮罩區域的繪製順序（移到最上層、最下層、上移一層、下移一層）。apply=false 在回滾交易裡試做，回報前後位置（Revit 2024+）。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_set_draw_order",
+      "tsCoverage": "covered",
+      "notes": "DetailElementOrderUtils；元件要在該視圖看得到。",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "document": {
+            "type": "string"
+          },
+          "viewId": {
+            "type": "integer"
+          },
+          "elementIds": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "bringToFront",
+              "sendToBack",
+              "bringForward",
+              "sendBackward"
+            ]
+          },
+          "apply": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "viewId",
+          "elementIds",
+          "action"
         ]
       }
     },
