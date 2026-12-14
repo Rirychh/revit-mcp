@@ -10912,6 +10912,48 @@
       }
     },
     {
+      "method": "POST",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "name": "revit_stairs_runs",
+      "route": "/stairs/runs",
+      "summary": "既有組合樓梯的梯段：只給 stairsId 列出梯段；runId＋risers（保留級高）或 topElevationMm 修改梯段頂部（等同編輯樓梯）。",
+      "tsTool": "revit_stairs_runs",
+      "source": "v1.11.7（2026-12 樓梯梯段編輯）；independently implemented",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "stairsId": {
+            "type": "integer",
+            "description": "樓梯 id（只列梯段）"
+          },
+          "runId": {
+            "type": "integer",
+            "description": "梯段 id（修改）"
+          },
+          "risers": {
+            "type": "integer",
+            "description": "目標級數（保留級高）"
+          },
+          "topElevationMm": {
+            "type": "number",
+            "description": "梯段頂部高程，相對樓梯基準（mm）"
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      }
+    },
+    {
       "name": "revit_create_railings",
       "method": "POST",
       "route": "/railings",
