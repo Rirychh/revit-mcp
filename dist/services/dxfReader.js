@@ -30,6 +30,8 @@ export function cleanText(s) {
     return s.replace(/\\U\+([0-9A-Fa-f]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16)))
         .replace(/\\[PpN]/g, " ").replace(/\\[ACcFfHhQTWw][^;]*;/g, "").replace(/\\[LlOoKk]/g, "").replace(/[{}]/g, "").trim();
 }
+/** \\U+XXXX 跳脫（舊版 DXF 的 Unicode 寫法）。 */
+const unU = (s) => s.replace(/\\U\+([0-9A-Fa-f]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
 export function readDxf(path) {
     const buf = readFileSync(path);
     if (buf.subarray(0, 22).toString("latin1").startsWith("AutoCAD Binary DXF"))
@@ -39,7 +41,7 @@ export function readDxf(path) {
     const pairs = [];
     for (let i = 0; i + 1 < lines.length; i += 2)
         pairs.push([parseInt(lines[i], 10), lines[i + 1]]);
-    const doc = { version: "", encoding, insUnits: 0, layers: [], entities: [], blocks: new Map() };
+    const doc = { version: "", encoding, insUnits: 0, layers: [], entities: [], blocks: new Map(), layerColors: new Map(), blockBase: new Map() };
     let section = "", i = 0;
     const readEntity = () => {
         const e = { type: pairs[i][1].trim(), layer: "0", paper: false, g: [] };
@@ -47,7 +49,7 @@ export function readDxf(path) {
         while (i < pairs.length && pairs[i][0] !== 0) {
             const [c, v] = pairs[i];
             if (c === 8)
-                e.layer = v.trim();
+                e.layer = unU(v.trim());
             else if (c === 67)
                 e.paper = v.trim() === "1";
             e.g.push([c, v]);
@@ -90,15 +92,20 @@ export function readDxf(path) {
         }
         if (section === "TABLES" && c === 0 && v === "LAYER") {
             const e = readEntity();
-            const n = e.g.find(([cc]) => cc === 2)?.[1].trim();
+            const n0 = e.g.find(([cc]) => cc === 2)?.[1].trim();
+            const n = n0 && unU(n0);
             if (n && !doc.layers.includes(n))
                 doc.layers.push(n);
+            const col = e.g.find(([cc]) => cc === 62)?.[1];
+            if (n && col != null)
+                doc.layerColors.set(n, Math.abs(parseInt(col, 10)));
             continue;
         }
         if (section === "BLOCKS" && c === 0) {
             if (v === "BLOCK") {
                 const e = readEntity();
                 block = { name: e.g.find(([cc]) => cc === 2)?.[1].trim() ?? "?", ents: [] };
+                doc.blockBase.set(block.name, [num(e, 10), num(e, 20), num(e, 30)]);
                 continue;
             }
             if (v === "ENDBLK") {
@@ -122,7 +129,7 @@ export function readDxf(path) {
 }
 export const val = (e, code) => e.g.find(([c]) => c === code)?.[1];
 export const num = (e, code, d = 0) => { const v = val(e, code); const n = v == null ? NaN : Number(v); return Number.isFinite(n) ? n : d; };
-function vertices(e) {
+export function vertices(e) {
     if (e.type === "LWPOLYLINE") {
         const out = [];
         for (const [c, v] of e.g) {
@@ -136,15 +143,16 @@ function vertices(e) {
         return out;
     }
     if (e.type === "POLYLINE")
-        return (e.sub ?? []).filter((s) => s.type === "VERTEX").map((s) => ({ x: num(s, 10), y: num(s, 20), b: num(s, 42) }));
+        return (e.sub ?? []).filter((s) => s.type === "VERTEX").map((s) => ({ x: num(s, 10), y: num(s, 20), b: num(s, 42), z: (num(e, 70) & 8) ? num(s, 30) : undefined }));
     return [];
 }
-const closedFlag = (e) => (num(e, 70) & 1) === 1;
+export const closedFlag = (e) => (num(e, 70) & 1) === 1;
 /** 一段（含凸度弧）的長度與弓形面積（帶正負號）。 */
 function seg(p, q) {
     const c = Math.hypot(q.x - p.x, q.y - p.y);
+    // 3D 聚合線（POLYLINE 旗標 8）的長度含高程差；面積仍是平面投影
     if (!p.b || c === 0)
-        return { len: c, arcArea: 0 };
+        return { len: Math.hypot(c, (q.z ?? 0) - (p.z ?? 0)), arcArea: 0 };
     const th = 4 * Math.atan(p.b), r = c / (2 * Math.sin(Math.abs(th) / 2));
     return { len: Math.abs(th) * r, arcArea: Math.sign(p.b) * (r * r / 2) * (Math.abs(th) - Math.sin(Math.abs(th))) };
 }

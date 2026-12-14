@@ -61,6 +61,7 @@ import { installAuditContext } from "./services/audit.js";
 import { registerIfcTools } from "./tools/ifc.js";
 import { registerCadFileTools } from "./tools/cadFile.js";
 import { registerSheetCompareTools } from "./tools/sheetCompare.js";
+import { registerRhinoFileTools } from "./tools/rhinoFile.js";
 const INSTRUCTIONS = [
     "操作開著的 Autodesk Revit 模型。",
     "單位：長度一律 mm（座標也是 mm，模型座標或視圖平面 uv），面積 m²、體積 m³。",
@@ -79,7 +80,7 @@ const INSTRUCTIONS = [
     "回報「仍在執行」或逾時的修改不要重送；先用查詢工具確認模型狀態。",
     "需要連續好幾個會改模型的呼叫（例如建好再標註、建好再設參數）時，用 revit_run_pipeline 串成一次：先 apply=false 預檢，確認後 apply=true；整組在 Revit 復原清單只占一筆。",
     "新建族（build_family、輪廓族、量體）若有 %LOCALAPPDATA%\\revit-mcp\\naming.json，會自動補上設定的前綴；最終名稱以回傳結果為準。",
-    "不開 Revit 也能用的檔案工具：IFC 查屬性／數量 revit_ifc_query；DXF／DWG 算量與假尺寸檢查 revit_cad_takeoff；兩版圖紙 PDF 逐張比對 revit_compare_sheet_pdfs。",
+    "不開 Revit 也能用的檔案工具：IFC 查屬性／數量 revit_ifc_query；DXF／DWG 算量與假尺寸檢查 revit_cad_takeoff；兩版圖紙 PDF 逐張比對 revit_compare_sheet_pdfs；DWG 轉 DXF revit_dwg_to_dxf；Rhino .3dm 算量 revit_rhino_takeoff、3dm 與 DXF／DWG 互轉 revit_rhino_convert。",
 ].join("\n");
 /** 建立並註冊所有工具的 MCP server。stdio 入口（index.ts）與指令列（cli.ts）共用。 */
 export function createServer() {
@@ -138,6 +139,7 @@ export function createServer() {
         registerIfcTools(server);
         registerCadFileTools(server);
         registerSheetCompareTools(server);
+        registerRhinoFileTools(server);
     });
     // 依 REVIT_MCP_TOOLSETS 決定啟動時開哪些組，並註冊 revit_toolsets
     finishToolsets(server);
