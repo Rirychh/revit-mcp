@@ -89,7 +89,8 @@ function argCount(v, depth = 0) {
     return best;
 }
 // plannedcount：revit_resolve_warnings；tomove／toplace／toedit：revit_align_viewports、revit_place_adaptive、revit_edit_adaptive_points
-const COUNT_KEY = /^(total|count|affected\w*|matched\w*|elementcount|todelete\w*|deletecount|wouldchange|changecount|plannedcount|tomove|toplace|toedit)$/i;
+// sheetcount：revit_export_sheet_set（選到幾張圖紙；可能覆蓋同名檔）
+const COUNT_KEY = /^(total|count|affected\w*|matched\w*|elementcount|todelete\w*|deletecount|wouldchange|changecount|plannedcount|tomove|toplace|toedit|sheetcount)$/i;
 const ARR_KEY = /^(changes|elements|todelete|deleted|targets|items|affected)$/i;
 // 同一層的「新建＋更新」要相加（revit_build_sheet_set 的 toCreate／toUpdate）
 const SUM_KEY = /^(tocreate|toupdate)$/i;

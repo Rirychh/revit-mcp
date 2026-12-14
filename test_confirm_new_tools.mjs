@@ -32,7 +32,7 @@ const preview = (url, body) => {
   switch (url) {
     case "/sheets/build-set": return { applied: false, toCreate: body.sheets?.[0]?.number === "BIG" ? 40 : 2, toUpdate: body.sheets?.[0]?.number === "BIG" ? 20 : 1, plan: [] };
     case "/sheets/align-viewports": return { applied: false, reference: body.referenceSheet, match: "viewType", toMove: body.sheetNumbers.length, moves: [], skipped: [] };
-    case "/sheets/export-set": return { applied: false, sheetCount: 3, sheets: [] };
+    case "/sheets/export-set": return { applied: false, sheetCount: body.select?.numbers?.length ?? 3, files: [] };
     case "/adaptive/place": return { applied: false, toPlace: body.instances?.length ?? 120, batches: 1, skipped: [] };
     case "/adaptive/edit-points": return { applied: false, toEdit: body.instanceIds.length, changes: [], skipped: [] };
     case "/warnings/resolve": return { applied: false, plannedCount: 2, summary: [{ kind: "unplaced-rooms", count: 2 }],
@@ -120,6 +120,9 @@ await gated("edit_adaptive_points 60 個（instanceIds）", "revit_edit_adaptive
   { instanceIds: Array.from({ length: 60 }, (_, i) => i + 1), moves: [{ index: 0, dzMm: 10 }] }, "影響約 60 個元件");
 await gated("resolve_warnings unplaced-rooms 刪 2 間", "revit_resolve_warnings", { kinds: ["unplaced-rooms"] }, "會刪除 2 個元件");
 await passes("export_sheet_set 3 張", "revit_export_sheet_set", { select: { numbers: ["A1", "A2", "A3"] }, root: "C:\\out" });
+// 實測抓到：60 張匯出沒被擋（sheetCount 沒被算進影響數量）
+await gated("export_sheet_set 60 張（sheetCount）", "revit_export_sheet_set",
+  { select: { numbers: Array.from({ length: 60 }, (_, i) => `G${i + 1}`) }, root: "C:\\out" }, "影響約 60 個元件");
 await passes("family_constraints", "revit_family_constraints", { name: "P1" });
 
 received.length = 0;
