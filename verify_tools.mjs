@@ -47,7 +47,9 @@ const declared = new Map(manifest.tools.map((t) => [t.name, t]));
 // 這兩支是 MCP 端的多實例探測工具，刻意不對應任何 addin 路由，不在 manifest 內。
 // revit_apply_table、revit_save_pipeline_button 是 MCP 端組合工具（呼叫既有路由），也不在 manifest 內。
 const EXPECTED_EXTRA = new Set(["revit_list_instances", "revit_use_instance", "revit_toolsets",
-  "revit_apply_table", "revit_save_pipeline_button"]);
+  "revit_apply_table", "revit_save_pipeline_button",
+  // 不需要 Revit 的檔案工具（MCP 端直接讀檔）：IFC 查詢、DXF／DWG 算量、出圖 PDF 比對
+  "revit_ifc_query", "revit_cad_takeoff", "revit_compare_sheet_pdfs"]);
 
 const missing = [...declared.keys()].filter((n) => !live.has(n));
 const extra = [...live.keys()].filter((n) => !declared.has(n) && !EXPECTED_EXTRA.has(n));

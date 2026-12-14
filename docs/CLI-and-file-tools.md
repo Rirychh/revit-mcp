@@ -1,0 +1,70 @@
+# revit-cli 與不需要 Revit 的檔案工具
+
+2026-12-14 新增（分支 `feat/learn-1214`）。參考：anomalyco/baku（CLI＋常駐）、chuongmep/ifc-next（IFC 查詢）、
+daugf2527/maiyulao-cad（CAD 算量、假尺寸）、puzzbobb/rvt-prt（出圖逐元素比對）。只參考作法，沒有使用這些專案的程式碼。
+
+## 架構
+
+```mermaid
+flowchart LR
+  Claude[Claude Desktop] -- stdio --> IDX[index.ts]
+  CLI[revit-cli 指令列<br/>排程／批次檔] --> D{常駐程序<br/>cli-daemon.json?}
+  D -- 有 --> DM[revit-cli daemon<br/>127.0.0.1＋token]
+  D -- 沒有 --> LOCAL[本行程直接跑]
+  IDX --> S[server.ts<br/>createServer：同一套工具與防呆]
+  DM --> S
+  LOCAL --> S
+  S -- HTTP＋token --> ADDIN[Revit add-in]
+  S -. 不經 Revit .-> FILES[(.ifc／.dxf／.dwg／.pdf)]
+```
+
+工具的預檢（apply=false）、確認碼、多 Revit 防呆（document）、寫入稽核紀錄，在 CLI 一樣有效。
+
+## revit-cli
+
+| 指令 | 用途 |
+|---|---|
+| `revit-cli list 關鍵字` | 找工具 |
+| `revit-cli describe revit_ifc_query` | 看參數 |
+| `revit-cli call 工具 @args.json` | 呼叫一支工具 |
+| `revit-cli run pipeline.json` | 跑 revit_run_pipeline 預檢；確認後加 `--apply` |
+| `revit-cli daemon` / `stop` | 常駐／結束（實測呼叫約 0.32 秒 → 0.19 秒） |
+
+PowerShell 會吃掉命令列 JSON 裡的引號，參數請寫成檔案再用 `@檔名`。`--json` 輸出原始結果，`--no-daemon` 不走常駐。
+退出碼 0 成功、1 工具回報錯誤、2 用法錯誤，排程可依此判斷。
+
+pipeline.json 的格式是 `{ "label", "document", "steps": [ { "tool", "args" } ] }`（也可以只寫 steps 陣列）。
+後面的步驟用 `"{{step1.欄位路徑}}"` 引用前一步的回傳值，路徑照前一步實際回傳的欄位寫。
+
+```json
+{ "label": "1F 平面門標籤", "document": "2437_AR",
+  "steps": [ { "tool": "revit_tag_elements", "args": { "viewId": 123456, "categories": ["Doors"], "skipTagged": true } } ] }
+```
+
+## 檔案工具（不用開 Revit）
+
+| 工具 | 讀什麼 | 主要用途 |
+|---|---|---|
+| `revit_ifc_query` | .ifc（IFC2X3／IFC4／IFC4X3） | summary 結構與數量、elements 篩元件帶屬性、properties 單一元件、sum 依樓層／類型加總數量 |
+| `revit_cad_takeoff` | .dxf（裝了 ODA File Converter 時也收 .dwg） | 圖層統計、圖塊 BOM（可依屬性分組）、曲線長度與封閉面積（凸度弧精確計算）、假尺寸、文字搜尋 |
+| `revit_compare_sheet_pdfs` | 兩次出圖的 PDF | 逐張配對（檔名或圖號）、文字與向量差異、變動範圍 mm、紅框標註 PNG；沒有 PyMuPDF 時退回雜湊比對 |
+
+出圖比對流程：
+
+```mermaid
+flowchart LR
+  A[revit_export_sheets_pdf<br/>上一版資料夾] --> C[revit_compare_sheet_pdfs]
+  B[revit_export_sheets_pdf<br/>這一版資料夾] --> C
+  C --> R[變動清單：改了哪幾張、哪些字、範圍]
+  C --> P[紅框 PNG：新增／變動<br/>藍框：刪除的文字]
+```
+
+限制：
+
+- IFC 數量（Qto_*）要在 Revit 匯出 IFC 時勾「匯出基礎數量」才有；沒有時 sum 會回報缺值數。
+- DXF 只算模型空間；圖塊內的線不展開計長，圖塊用 blocks 計數。DWG 需要 ODA File Converter（免費）或先另存 DXF。
+- PDF 向量比對需要 Python＋PyMuPDF（`pip install pymupdf`）；出圖日期、時間預設忽略。
+
+## 測試
+
+`node test_file_tools.mjs`：固定樣本（test/fixtures）→ 固定答案，22 項。改到讀取或判斷規則後先跑，全部通過才用。

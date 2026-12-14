@@ -4,11 +4,13 @@
   "description": "MCP Server for Autodesk Revit integration — lets Claude query and control Revit models",
   "type": "module",
   "main": "dist/index.js",
+  "bin": { "revit-cli": "dist/cli.js" },
   "scripts": {
     "start": "node dist/index.js",
+    "cli":   "node dist/cli.js",
     "dev":   "tsx watch src/index.ts",
     "build": "tsc",
-    "test":  "npm run build && node verify_tools.mjs && node test_target_guard.mjs && node test_guards.mjs && node test_filled_region_tools.mjs",
+    "test":  "npm run build && node verify_tools.mjs && node test_target_guard.mjs && node test_guards.mjs && node test_filled_region_tools.mjs && node test_file_tools.mjs",
     "clean": "rm -rf dist"
   },
   "engines": { "node": ">=18" },
