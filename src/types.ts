@@ -181,6 +181,7 @@ export interface DimensionResult {
   references:    DimensionRefDto[];
   skipped:       SkippedDto[];
   dimensionType: string;
+  dimensionTypeRule?: string;
 }
 
 export interface CropCandidateDto {

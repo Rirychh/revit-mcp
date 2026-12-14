@@ -67,7 +67,7 @@ export function registerLayoutTools(server: McpServer): void {
       "includeGrids": z.boolean().describe("一併串上軸線").default(false),
       "side": z.enum(["auto", "top", "bottom", "left", "right"]).describe("尺寸線放哪一側（auto：水平向放上方、垂直向放右方）").default("auto"),
       "offsetMm": z.number().describe("尺寸線距最外側牆端（mm）").default(1000),
-      "dimensionTypeName": z.string().describe("線性尺寸類型名稱（省略用預設）").optional(),
+      "dimensionTypeName": z.string().describe("線性尺寸類型名稱（可部分符合；省略＝自動判定：這張視圖既有尺寸最常用的 → 同比例其他視圖最常用的 → naming.json 的 dimensionTypes → Revit 預設）").optional(),
       "apply": z.boolean().describe("false＝預檢（不改模型），true＝執行").default(false),
     }).strict(), annotations: W,
   }, async (a) => { try { return ok(await revitRequest<Any>("post", "/annotations/dimensions/wall-chains", undefined, a, LONG)); } catch (e) { return err(e); } });

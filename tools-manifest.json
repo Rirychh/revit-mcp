@@ -6495,7 +6495,7 @@
           },
           "dimensionTypeName": {
             "type": "string",
-            "description": "尺寸樣式名稱"
+            "description": "線性尺寸類型名稱（可部分符合；省略＝自動判定：這張視圖既有尺寸最常用的 → 同比例其他視圖最常用的 → naming.json 的 dimensionTypes → Revit 預設）"
           },
           "apply": {
             "type": "boolean",
@@ -8094,7 +8094,7 @@
           },
           "dimensionTypeName": {
             "type": "string",
-            "description": "線性尺寸類型名稱（省略用預設）"
+            "description": "線性尺寸類型名稱（可部分符合；省略＝自動判定：這張視圖既有尺寸最常用的 → 同比例其他視圖最常用的 → naming.json 的 dimensionTypes → Revit 預設）"
           },
           "apply": {
             "type": "boolean",
