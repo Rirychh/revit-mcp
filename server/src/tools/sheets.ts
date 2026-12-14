@@ -158,4 +158,53 @@ Args:
       dryRun: z.boolean().default(true),
     }).strict(), annotations: W,
   }, async (a) => { try { return ok(await revitRequest<Any>("post", "/sheets/batch-create", undefined, a, 10 * 60 * 1000)); } catch (e) { return err(e); } });
+
+  const placeView = z.object({
+    view: z.string().optional().describe("視圖名稱"),
+    viewId: z.number().int().optional().describe("視圖 ElementId（名稱重複時用）"),
+    xMm: z.number().optional(), yMm: z.number().optional(),
+  }).strict();
+
+  server.registerTool("revit_build_sheet_set", {
+    title: "Build a sheet set",
+    description: `一次建圖紙（已存在只更新）、放視圖、對齊基準圖紙、填圖紙與圖框參數。
+圖號「其他」開頭的自動取消「顯示在圖紙清單中」。apply=true 時整次可用 revit_undo 一步復原。
+Args:
+  - sheets: [{number, name, titleBlock?, views:[{view|viewId, xMm?, yMm?}], sheetParams?, titleBlockParams?}]
+  - csvPath: 改用 CSV（欄 number,name,titleBlock,view,xMm,yMm，可加 sheet:參數、tb:參數）
+  - alignTo: 基準圖號；沒給座標的視圖放到基準圖紙同類型視埠的位置
+  - ifViewPlaced: skip（預設）| duplicateDependent
+  - apply: ${applyDesc}`,
+    inputSchema: z.object({
+      sheets: z.array(z.object({
+        number: z.string().min(1), name: z.string().optional(),
+        titleBlock: z.string().optional(),
+        views: z.array(placeView).optional(),
+        sheetParams: z.record(z.union([z.string(), z.number(), z.boolean()])).optional(),
+        titleBlockParams: z.record(z.union([z.string(), z.number(), z.boolean()])).optional(),
+      }).strict()).optional(),
+      csvPath: z.string().optional(),
+      alignTo: z.string().optional(),
+      ifViewPlaced: z.enum(["skip", "duplicateDependent"]).default("skip"),
+      apply: z.boolean().default(false),
+    }).strict(), annotations: W,
+  }, async (a) => { try { return ok(await revitRequest<Any>("post", "/sheets/build-set", undefined, a, 10 * 60 * 1000)); } catch (e) { return err(e); } });
+
+  server.registerTool("revit_align_viewports", {
+    title: "Align viewports to a reference sheet",
+    description: `把多張圖紙上的視埠中心對齊到基準圖紙（依視圖類型或順序配對，圖例不動）。裁剪範圍一樣大才對得準。
+Args:
+  - referenceSheet: 基準圖號
+  - sheetNumbers: 要對齊的圖號
+  - match: viewType（預設）| order
+  - toleranceMm: 差距小於此值不移動（預設 0.5）
+  - apply: ${applyDesc}`,
+    inputSchema: z.object({
+      referenceSheet: z.string().min(1),
+      sheetNumbers: z.array(z.string()).min(1),
+      match: z.enum(["viewType", "order"]).default("viewType"),
+      toleranceMm: z.number().default(0.5),
+      apply: z.boolean().default(false),
+    }).strict(), annotations: W,
+  }, async (a) => { try { return ok(await revitRequest<Any>("post", "/sheets/align-viewports", undefined, a)); } catch (e) { return err(e); } });
 }
