@@ -87,7 +87,13 @@ namespace RevitMcpAddin.Handlers
         /// <summary>視圖已經在別張圖紙上？明細表、圖例可以重複放，不算。</summary>
         private static bool PlacedElsewhere(View v) =>
             v is not ViewSchedule && v.ViewType != ViewType.Legend
+#if REVIT2023_OR_GREATER
             && v.GetPlacementOnSheetStatus() == ViewPlacementOnSheetStatus.CompletelyPlaced;
+#else
+            // Revit 2022 沒有 GetPlacementOnSheetStatus：改查有沒有視埠指向這個視圖。
+            && new FilteredElementCollector(v.Document).OfClass(typeof(Viewport))
+                   .Cast<Viewport>().Any(vp => vp.ViewId == v.Id);
+#endif
 
         // ── 參數 ────────────────────────────────────────────────
         /// <summary>寫一個參數。值是字串時，數值參數用 SetValueString（專案單位）。回傳 null＝成功，否則是原因。</summary>
