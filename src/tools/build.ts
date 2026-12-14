@@ -18,6 +18,7 @@ interface CreateLevelsResult { created: number; skipped: string[]; levels: Level
 interface BuildTypeDto { id: number; family: string; name: string; kind: string; widthMm?: number | null }
 interface CreateWallsResult {
   created: number; wallTypeUsed: string; levelName: string; ids: number[]; skipped: string[];
+  topConstraint?: string; topOffsetMm?: number | null; heightMm?: number;
 }
 interface CreateFloorsResult {
   created: number; openings: number; floorTypeUsed: string; ids: number[]; skipped: string[];
@@ -164,17 +165,29 @@ build a curtain wall (its curtain grid then divides the panels); pass a basic
 glass wall type for a simple glazed skin. Points are mm, project coordinates.
 Segments shorter than minSegmentMm are merged away.
 
+Default constraints (all lengths in mm):
+  - base: levelName, base offset 0 mm
+  - top: constrained to the level ABOVE levelName (next higher level by elevation), top offset -150 mm
+  - topLevel overrides the top level; topOffsetMm overrides the -150 mm
+  - heightMm given (and no topLevel): unconnected height, as before
+  - no heightMm and levelName is the highest level: error — pass heightMm or topLevel
+apply=false (default) reports every wall with its base level/offset, top constraint level and top offset (or unconnected height) and the resulting height; nothing is changed.
+
 Args:
   - wallTypeName (string, optional): exact or partial type name; omit for the model default
   - levelName (string): base level
-  - heightMm (number): unconnected height
-  - baseOffsetMm (number, optional): offset from the level
+  - topLevel (string, optional): top constraint level; omit = the level above
+  - topOffsetMm (number, default -150): top offset in mm
+  - heightMm (number, optional): unconnected height in mm (only used without topLevel)
+  - baseOffsetMm (number, default 0): base offset from the level in mm
   - loops (array): [{ points: [[x,y], ...], closed?: bool }, ...]`,
       inputSchema: z.object({
         wallTypeName: z.string().optional(),
         levelName:    z.string().min(1),
-        heightMm:     z.number().positive(),
-        baseOffsetMm: z.number().default(0),
+        topLevel:     z.string().min(1).optional().describe("頂部約束樓層；省略＝建牆樓層的上方樓層（依高程）"),
+        topOffsetMm:  z.number().default(-150).describe("頂部偏移（mm），預設 -150"),
+        heightMm:     z.number().positive().optional().describe("未連接高度（mm）；只在沒給 topLevel 時使用。省略＝約束到上方樓層"),
+        baseOffsetMm: z.number().default(0).describe("基準偏移（mm），預設 0"),
         loops: z.array(z.object({
           points: z.array(Pt).min(2),
           closed: z.boolean().default(true),
@@ -188,8 +201,20 @@ Args:
     async (params) => {
       try {
         const r = await revitRequest<CreateWallsResult>("post", "/walls", undefined, params);
+        if ((r as unknown as { preflight?: boolean }).preflight === true) {
+          const p = r as unknown as Record<string, unknown>;
+          const text = `預檢：模型沒有變更。在 **${p.levelName}** 將建立牆 **${p.willCreate}** 道（型別：${p.wallTypeUsed}），`
+            + (p.topConstraint === "未連接"
+                ? `未連接高度 ${p.unconnectedHeightMm} mm`
+                : `頂部約束「${p.topConstraint}」、頂部偏移 ${p.topOffsetMm} mm（牆高 ${p.heightMm} mm）`)
+            + "\n```json\n" + JSON.stringify(p, null, 2) + "\n```\n確認後加 apply=true 執行。";
+          return { content: [{ type: "text", text }], structuredContent: p };
+        }
         const pf = preflightResult(r); if (pf) return pf;
-        const text = `✅ 在 **${r.levelName}** 建立牆 **${r.created}** 道（型別：${r.wallTypeUsed}）`
+        const text = `✅ 在 **${r.levelName}** 建立牆 **${r.created}** 道（型別：${r.wallTypeUsed}；`
+          + (r.topConstraint && r.topConstraint !== "未連接"
+              ? `頂部約束「${r.topConstraint}」偏移 ${r.topOffsetMm} mm）`
+              : `未連接高度 ${r.heightMm} mm）`)
           + skipBlock(r.skipped);
         return { content: [{ type: "text", text }], structuredContent: r as unknown as Record<string, unknown> };
       } catch (e) {
