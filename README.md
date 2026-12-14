@@ -284,6 +284,15 @@ Claude Desktop ──stdio──▶ server/ (Node.js MCP server) ──HTTP 127.
 - `textType`：`revit_write_revision_notes` 的預設文字類型；`revisionCloudTextType`：`revit_annotate_revision_clouds` 的預設文字類型（`null` 沿用 `textType`）。專案裡找不到時用第一個文字類型。
 - `titleBlocks`：修訂說明寫進各圖框的位置（mm，相對圖框插入點）；呼叫時傳入的 `titleBlocks` 同名時優先。
 
+## 用 AI 安裝
+
+安裝包裡附 `AGENT-SETUP.md`（原始檔在 `addin/installer/`）。對 Claude Code、Codex 或能執行 PowerShell 的 Claude 說「讀 AGENT-SETUP.md 全文，照著幫我把 Revit MCP 裝好」即可；它會先確認 Revit 已關閉、跑安裝腳本、讀進度檔判斷成敗。不會替你關閉 Revit。
+
+## 工具定義成本與評測
+
+- `server/schema_budget.mjs`：量測每個對話開頭要載入的工具定義 token 數（o200k_base），完整模式約 6.3 萬、精簡模式約 2.7 千，超過 `server/schema-budget.json` 的上限 CI 會失敗。
+- `server/eval/`：同一組 Revit 任務分別用完整與精簡模式交給 AI 跑，比較通過率、token、工具呼叫次數、耗時。用法見 `server/eval/README.md`。
+
 ## 規則設定（選用）
 
 在 `%LOCALAPPDATA%\revit-mcp\rules.json` 放一份設定；沒有這個檔就全部用預設值。
