@@ -43,6 +43,19 @@ export function registerStairsSweepTools(server: McpServer): void {
     }).strict(), annotations: W,
   }, async (a) => { try { return ok(await revitRequest<Any>("post", "/stairs", undefined, a, LONG)); } catch (e) { return err(e); } });
 
+  server.registerTool("revit_stairs_runs", {
+    title: "Stairs runs (read / edit run top)",
+    description: "既有組合樓梯的梯段（等同「編輯樓梯」）：只給 stairsId＝列出各梯段（id、級數、基準／頂部高程 mm，相對樓梯基準）。\nrunId＋risers＝保留級高，把該梯段改成 risers 級（例：最後一跑衝出頂部樓層時縮短）；或 runId＋topElevationMm＝梯段頂部高程（相對樓梯基準，mm）。\n預檢會回報目前／新的級數與頂部高程，以及是否剛好到樓梯頂（reachesTop）。apply=false（預設）只預檢；apply=true 在一個樓梯編輯範圍內執行，失敗整批回滾。\n相近：建新樓梯用 revit_create_stairs；整支樓梯的所需梯級數用 revit_batch_set_parameters。",
+    inputSchema: z.object({
+      "stairsId": z.number().int().optional().describe("樓梯 id（只列梯段）"),
+      "runId": z.number().int().optional().describe("梯段 id（修改）"),
+      "risers": z.number().int().positive().optional().describe("目標級數（保留級高）"),
+      "topElevationMm": z.number().optional().describe("梯段頂部高程，相對樓梯基準（mm）"),
+      "apply": z.boolean().default(false),
+    }).strict(),
+    annotations: W,
+  }, async (a) => { try { return ok(await revitRequest<Any>("post", "/stairs/runs", undefined, a, LONG)); } catch (e) { return err(e); } });
+
   server.registerTool("revit_create_railings", {
     title: "Create railings",
     description: "建立欄杆：給 stairsIds 會在每座沒有欄杆的樓梯上加欄杆（position treads 踏板／stringer 側版）；已有欄杆的樓梯在給了 railingType 時改成該類型，否則略過；否則用 pointsMm 折線路徑（mm）＋ level 建立。\nrailingType 指定類型（省略用第一個）。apply=false（預設）只預檢並列出可用類型；任何錯誤整批回滾。",
