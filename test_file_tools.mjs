@@ -99,5 +99,27 @@ const near = (x, y, tol = 1e-3) => Math.abs(x - y) <= tol;
   }
 }
 
+// ── Rhino：DXF → 3dm → 算量 → 3dm → DXF，數值不變 ──
+{
+  const out = mkdtempSync(join(tmpdir(), "rh-test-"));
+  const pv = await call("revit_rhino_convert", { path: F("sample.dxf"), outFolder: out });
+  check("Rhino 轉檔預覽不寫檔", pv.preview === true && !existsSync(join(out, "sample.3dm")), pv);
+  const c = await call("revit_rhino_convert", { path: F("sample.dxf"), outFolder: out, apply: true });
+  check("DXF → 3dm（圖塊保留）", c.status === "converted" && c.blockRefs === 3 && c.blocks === 1, c);
+  const m = await call("revit_rhino_takeoff", { path: join(out, "sample.3dm"), mode: "measure" });
+  const room = m.layers.find((l) => l.layer === "A-ROOM"), wall = m.layers.find((l) => l.layer === "A-WALL");
+  check("3dm 弧段精確（長度、面積與 DXF 相同）", near(room?.length, 18000 + 2000 + Math.PI * 1000, 0.01) && near(room?.closedArea, 20_000_000 + Math.PI * 1e6 / 2, 0.01) && m.approxCurves === 0, room);
+  check("3dm 單位與牆長", m.units === "Millimeters" && near(wall?.length, 7000), m.units);
+  const b = await call("revit_rhino_takeoff", { path: join(out, "sample.3dm"), mode: "blocks" });
+  check("3dm 圖塊數", b.rows.find((r) => r.key === "D-90")?.count === 3, b.rows);
+  const back = join(out, "back"), d = await call("revit_rhino_convert", { path: join(out, "sample.3dm"), outFolder: back, apply: true });
+  check("3dm → DXF", d.status === "converted" && d.approx === 0, d);
+  const m2 = await call("revit_cad_takeoff", { path: join(back, "sample.dxf"), mode: "measure", layers: ["A-*"] });
+  const room2 = m2.layers.find((l) => l.layer === "A-ROOM");
+  check("來回轉換後數值不變", near(room2?.length, room?.length, 0.001) && near(room2?.closedArea, room?.closedArea, 0.01), room2);
+  const t = await call("revit_cad_takeoff", { path: join(back, "sample.dxf"), mode: "text", query: "客廳" });
+  check("中文文字經 3dm 來回後仍可搜尋（Big5）", t.matched === 1, t);
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

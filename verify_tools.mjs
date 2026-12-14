@@ -63,7 +63,8 @@ const EXPECTED_EXTRA = new Set(["revit_list_instances", "revit_use_instance", "r
   // revit_elevator 也是組合工具：查 /levels、/parameters/values，再用 /pipeline 一次建電梯三件組
   "revit_elevator",
   // 不需要 Revit 的檔案工具（MCP 端直接讀檔）：IFC 查詢、DXF／DWG 算量、出圖 PDF 比對
-  "revit_ifc_query", "revit_cad_takeoff", "revit_compare_sheet_pdfs", "revit_dwg_to_dxf"]);
+  "revit_ifc_query", "revit_cad_takeoff", "revit_compare_sheet_pdfs", "revit_dwg_to_dxf",
+  "revit_rhino_takeoff", "revit_rhino_convert"]);
 
 const missing = [...declared.keys()].filter((n) => !live.has(n));
 const extra = [...live.keys()].filter((n) => !declared.has(n) && !EXPECTED_EXTRA.has(n));

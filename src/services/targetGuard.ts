@@ -31,7 +31,7 @@ import {
  */
 
 // revit_dwg_to_dxf 只處理檔案、不碰 Revit，不需要指定 document
-const SKIP = new Set(["revit_use_instance", "revit_list_instances", "revit_dwg_to_dxf"]);
+const SKIP = new Set(["revit_use_instance", "revit_list_instances", "revit_dwg_to_dxf", "revit_rhino_convert"]);
 
 /** 工具的 inputSchema 自己是否已經宣告 document（zod object 或 raw shape 物件）。 */
 function declaresDocument(schema: any): boolean {

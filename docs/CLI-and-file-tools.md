@@ -90,6 +90,31 @@ powershell -ExecutionPolicy Bypass -File scripts\install-libredwg.ps1
 LibreDWG 是 GNU 專案（GPLv3），這裡只當外部程式呼叫，revit-mcp 的程式碼沒有連結或內含它。
 2026-12-14 實測：2437 南基地 13 個 DWG（B2～L8）轉出的 DXF，與既有 DXF 的物件數、各圖層長度／面積、圖塊、文字比對結果一致。
 
+## Rhino（不用開 Rhino）
+
+使用 McNeel 官方 rhino3dm（MIT，npm 套件，固定 8.35.0 版）。
+
+```mermaid
+flowchart LR
+  R[.3dm] -- revit_rhino_takeoff --> Q[圖層／物件數／曲線長／封閉面積／圖塊數／文字點]
+  R -- revit_rhino_convert --> X[.dxf R12<br/>圖層＋顏色、Big5 中文]
+  C[.dxf／.dwg] -- revit_rhino_convert --> R2[.3dm（預設 Rhino 7 格式）<br/>圖層、顏色、單位、圖塊保留]
+  X --> T[revit_cad_takeoff]
+```
+
+| 轉換 | 精確 | 近似／不轉 |
+|---|---|---|
+| 3dm → DXF | 直線、弧、圓、聚合線（水平弧段用凸度）、文字點、網格（3DFACE） | NURBS 曲線取樣成折線；實體預設輸出邊線（solids=mesh 用檔案內存的顯示網格）；一般文字物件（Text）讀不到內容；R12 只有 9 色 |
+| DXF／DWG → 3dm | 直線、聚合線（含弧段）、圓、弧（有理 NURBS）、有控制點的 SPLINE、圖塊（巢狀圖塊在定義內展開）、3DFACE | 文字→文字點（TextDot）；橢圓取樣；尺寸標註、填充不轉 |
+
+實測（2026-12-14）：
+
+- sample.dxf → 3dm → DXF → DWG → DXF：長度、面積與原檔一致到小數 3 位。
+- 2437 L3.dxf → 3dm：0.4 秒，9,214 張座椅圖塊；A-Step 長度、面積與 DXF 相同；圖塊展開後 A-Seats 總長與 ezdxf 展開結果相同。
+- 2629 基地模型 3dm（21 MB）→ DXF：3.6 秒，ezdxf 以 cp950 讀出中文圖層名；道路中心線長度與 3dm 相同。
+- 3dm 檔案大小：258 MB 可讀，445 MB 讀取失敗（rhino3dm 在記憶體內整檔讀取）。
+- 輸出的 3dm 以 rhino3dm 讀回驗證，檔頭為版本 7；沒有在 Rhino 程式中實際開啟檢查。
+
 ## 測試
 
-`node test_file_tools.mjs`：固定樣本（test/fixtures）→ 固定答案，26 項（沒有 DWG 轉檔程式的電腦會略過其中 3 項）。改到讀取或判斷規則後先跑，全部通過才用。
+`node test_file_tools.mjs`：固定樣本（test/fixtures）→ 固定答案，34 項（沒有 DWG 轉檔程式的電腦會略過其中 3 項）。改到讀取或判斷規則後先跑，全部通過才用。
