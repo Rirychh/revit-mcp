@@ -284,6 +284,23 @@ Claude Desktop ──stdio──▶ server/ (Node.js MCP server) ──HTTP 127.
 - `textType`：`revit_write_revision_notes` 的預設文字類型；`revisionCloudTextType`：`revit_annotate_revision_clouds` 的預設文字類型（`null` 沿用 `textType`）。專案裡找不到時用第一個文字類型。
 - `titleBlocks`：修訂說明寫進各圖框的位置（mm，相對圖框插入點）；呼叫時傳入的 `titleBlocks` 同名時優先。
 
+## 計時記錄（選用）
+
+量 AI 操作 Revit 實際花多少時間，和手動做同一件事比較。紀錄只寫在本機：`%LOCALAPPDATA%\revit-mcp\timing\timing-YYYY-MM.csv`（UTF-8，Excel 可直接開）。
+
+```
+請 AI 標記開始 ──► AI 操作 Revit（每次工具呼叫各記一列）──► 請 AI 標記結束
+請 AI 標記開始 ──► 自己手動做一小段（例 10 間）       ──► 請 AI 標記結束（附數量）
+                                  │
+                                  ▼
+                       revit_timing_summary 比較兩種做法
+```
+
+- **工作標記**：`revit_timing_mark`，`job` 用同一個名稱（例「2437 房間匯入」），`phase` 給 `start`／`end`，`method` 給 `ai`（預設）或 `manual`，`quantity`／`unit` 記數量。標記一律寫入。
+- **逐筆工具計時**：在 `%LOCALAPPDATA%\revit-mcp\rules.json` 加 `"timing": true`（或環境變數 `REVIT_MCP_TIMING=on`）才開啟，預設不記。每列有開始、結束、耗時秒數、工具名稱、預檢或執行、成功或失敗。
+- **統計**：`revit_timing_summary` 列出每件工作的總時間、數量、每單位時間。同一件工作 AI 與手動都有數量時，依手動抽樣的每單位時間換算 AI 那批的手動時間，結果標明「依抽樣換算」。
+- 總時間從開始標記算到結束標記，包含下指令、等待、檢查與修正。
+
 ## 用 AI 安裝
 
 安裝包裡附 `AGENT-SETUP.md`（原始檔在 `addin/installer/`）。對 Claude Code、Codex 或能執行 PowerShell 的 Claude 說「讀 AGENT-SETUP.md 全文，照著幫我把 Revit MCP 裝好」即可；它會先確認 Revit 已關閉、跑安裝腳本、讀進度檔判斷成敗。不會替你關閉 Revit。
