@@ -7,7 +7,9 @@
  * 退出碼 0 = 完全對得上。非 0 = 有差異或讀不到 manifest。
  * 這支只做 tools/list，不會呼叫任何 Revit 路由，所以 Revit 沒開也能跑。
  */
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync, existsSync, mkdtempSync, rmSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 
@@ -31,15 +33,25 @@ if (!Array.isArray(manifest.tools) || manifest.tools.length === 0) {
 }
 
 // ── 啟動 server 問 tools/list ────────────────────────────────────────────────
+// 一律列出全部工具：使用者的 rules.json（mode:"meta" 精簡模式、disabledTools）和
+// REVIT_MCP_TOOLSETS 都會讓 tools/list 少掉工具，比對就會整片誤報。
+// 這支不呼叫 Revit、不需要 token，所以給 server 一個空的 LOCALAPPDATA，讀不到任何使用者設定。
 const useSrc = process.argv[2] === "src";
+const cleanAppData = mkdtempSync(path.join(os.tmpdir(), "verify-tools-"));
+const env = { ...process.env, LOCALAPPDATA: cleanAppData, REVIT_MCP_MODE: "full", REVIT_MCP_TOOLSETS: "all" };
 const transport = useSrc
-  ? new StdioClientTransport({ command: "npx", args: ["tsx", "src/index.ts"] })
-  : new StdioClientTransport({ command: process.execPath, args: ["dist/index.js"] });
+  ? new StdioClientTransport({ command: "npx", args: ["tsx", "src/index.ts"], env })
+  : new StdioClientTransport({ command: process.execPath, args: ["dist/index.js"], env });
 
 const client = new Client({ name: "verify-tools", version: "1" });
-await client.connect(transport);
-const { tools } = await client.listTools();
-await client.close();
+let tools;
+try {
+  await client.connect(transport);
+  ({ tools } = await client.listTools());
+  await client.close();
+} finally {
+  rmSync(cleanAppData, { recursive: true, force: true });
+}
 
 const live = new Map(tools.map((t) => [t.name, t]));
 const declared = new Map(manifest.tools.map((t) => [t.name, t]));
@@ -48,6 +60,8 @@ const declared = new Map(manifest.tools.map((t) => [t.name, t]));
 // revit_apply_table、revit_save_pipeline_button 是 MCP 端組合工具（呼叫既有路由），也不在 manifest 內。
 const EXPECTED_EXTRA = new Set(["revit_list_instances", "revit_use_instance", "revit_toolsets",
   "revit_apply_table", "revit_save_pipeline_button",
+  // revit_elevator 也是組合工具：查 /levels、/parameters/values，再用 /pipeline 一次建電梯三件組
+  "revit_elevator",
   // 不需要 Revit 的檔案工具（MCP 端直接讀檔）：IFC 查詢、DXF／DWG 算量、出圖 PDF 比對
   "revit_ifc_query", "revit_cad_takeoff", "revit_compare_sheet_pdfs", "revit_dwg_to_dxf"]);
 

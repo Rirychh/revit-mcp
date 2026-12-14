@@ -3,8 +3,8 @@
   "title": "Revit MCP tool manifest — single source of truth",
   "authority": "RevitHttpServer.Route() in RevitHttpServer.cs is the authoritative capability list. Every arm of that routing table has exactly one entry in tools[]. If you add a route, add an entry here in the same commit.",
   "naming": "Tool names follow the TypeScript MCP server (revit-mcp/src/tools/*.ts), because those are the names the user already calls from Claude Desktop. Where a route had no TS tool, a new name was coined in the same revit_<verb>_<noun> style.",
-  "routeArmCount": 216,
-  "toolCount": 219,
+  "routeArmCount": 218,
+  "toolCount": 224,
   "consumers": {
     "panel": "RevitMcpAddin Ai/RevitTools.cs — the Claude chat panel inside the Revit window. Loads this file as an embedded resource and generates its Anthropic tool definitions from it. Calls RevitHttpServer.Route() directly (in-process, via RevitApiExecutor/ExternalEvent) — it never goes over HTTP, so no token is involved.",
     "mcp": "revit-mcp/src/index.ts — the Node MCP server for Claude Desktop. Goes over authenticated HTTP. NOT yet generated from this manifest; see tsCoverage on each entry."
@@ -11598,6 +11598,16 @@
             "type": "boolean",
             "default": false,
             "description": "false＝預檢（不改模型），true＝執行"
+          },
+          "perFace": {
+            "type": "boolean",
+            "description": "每個面各建一個帷幕系統（system）；失敗的面跳過並列在 failedFaces",
+            "default": false
+          },
+          "outwardOnly": {
+            "type": "boolean",
+            "description": "只取法線朝外（背離宿主中心）的面（system），用在有厚度的殼排除內側面",
+            "default": false
           }
         },
         "required": []
@@ -12203,6 +12213,17 @@
               "type": "string"
             },
             "description": "要移除的欄位"
+          },
+          "includeLinks": {
+            "type": "boolean",
+            "description": "包含連結中的元素"
+          },
+          "totals": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "要計算總計的欄位（例如面積）"
           }
         },
         "required": [
@@ -13707,6 +13728,172 @@
           "limit": {
             "type": "integer",
             "description": "各列幾筆，1–50，預設 15"
+          }
+        }
+      }
+    },
+    {
+      "name": "revit_color_scheme_entries",
+      "method": "POST",
+      "route": "/color-schemes/entries",
+      "summary": "色彩計畫的項目（「編輯色彩計畫」裡每一列的值與顏色）：讀取，或依值／關鍵字批次改顏色。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_color_scheme_entries",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "scheme": {
+            "type": "string",
+            "description": "色彩計畫名稱或 id（例：空間名稱分區圖）"
+          },
+          "category": {
+            "type": "string",
+            "description": "Rooms（預設）| Areas | MEPSpaces"
+          },
+          "set": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "type": "string"
+                },
+                "color": {
+                  "type": "string"
+                },
+                "visible": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "value",
+                "color"
+              ],
+              "additionalProperties": false
+            },
+            "description": "[{value, color:\"#RRGGBB\", visible?}] 依值完全相符指定（優先）"
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "keywords": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "minItems": 1
+                },
+                "color": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "keywords",
+                "color"
+              ],
+              "additionalProperties": false
+            },
+            "description": "[{keywords:[...], color:\"#RRGGBB\", label?}] 值包含任一關鍵字即套用，由上而下先對到先用"
+          },
+          "onlyInUse": {
+            "type": "boolean"
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "description": "false = 預檢（只回報將做什麼，不改模型）；確認後再用 true 執行"
+          }
+        },
+        "required": [
+          "scheme"
+        ]
+      }
+    },
+    {
+      "name": "revit_list_links",
+      "method": "GET",
+      "route": "/links/list",
+      "summary": "列出作用中文件的所有連結（唯讀）：Revit 連結的完整路徑、載入狀態、檔案狀態（NotFound 等＝開檔時「未分析的參考」的來源）、檔案大小（MB）、巢狀／附加或覆疊、實體 id 與是否釘選；CAD 連結的路徑與狀態；以及目前可用記憶體（MB）。連結大型模型前先看這裡。",
+      "readOnly": true,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_list_links",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "size": {
+            "type": "boolean",
+            "default": true,
+            "description": "讀各連結檔案大小（NAS 斷線時會慢，可關）"
+          },
+          "placedOnly": {
+            "type": "boolean",
+            "default": true,
+            "description": "CAD 連結只列有放置的（false＝連沒放置的類型也列）"
+          }
+        }
+      }
+    },
+    {
+      "name": "revit_linked_room_summary",
+      "method": "GET",
+      "route": "/rooms/linked/summary",
+      "summary": "跨主模型與所有 Revit 連結彙總房間面積（唯讀）：依來源模型 × 樓層分組的間數與面積（m²，房間淨面積），並列出單間面積 ≥ flagM2 的房間（常是邊界未封閉外溢），附排除這些房間後的總面積、未放置／未封閉間數。做跨棟面積總表、檢查連結房間時用。",
+      "readOnly": true,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_linked_room_summary",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "level": {
+            "type": "string",
+            "description": "樓層名稱關鍵字"
+          },
+          "levelExact": {
+            "type": "boolean",
+            "default": false,
+            "description": "樓層名稱完全相符（否則是包含，例如 5FL 會含 15FL、B5FL）"
+          },
+          "source": {
+            "type": "string",
+            "description": "來源模型名稱關鍵字（主模型叫「本模型」）"
+          },
+          "flagM2": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "default": 5000,
+            "description": "單間面積超過多少 m² 要標出"
+          },
+          "includeHost": {
+            "type": "boolean",
+            "default": true,
+            "description": "是否包含主模型自己的房間"
           }
         }
       }

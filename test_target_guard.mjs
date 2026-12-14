@@ -94,6 +94,8 @@ const transport = new StdioClientTransport({
   cwd: import.meta.dirname,
   env: {
     ...process.env,
+    // 使用者 rules.json 若設 mode:"meta"，activate/save_document 不會直接列出，這裡要測的是完整工具
+    REVIT_MCP_MODE: "full",
     REVIT_PORT_RANGE_START: String(BASE),
     REVIT_PORT_RANGE_COUNT: String(INSTANCES.length),
     REVIT_PORT: "",
