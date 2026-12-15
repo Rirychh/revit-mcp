@@ -76,6 +76,10 @@ Muse Code（Meta 的 muse 命令列工具）：沒有新增指令，要直接改
 ChatGPT 網頁版／桌面版、Grok Bot 桌面版、Muse App 的 MCP 都在雲端執行，連不到你電腦上的 Revit，
 不能接這個本機版本。不要為了接它們把 Revit 用 ngrok 之類的通道開到網路上，那等於讓外部能操作你的模型。
 
+【Claude 和 Grok 同時用】
+兩邊可以同時接同一個 Revit，會依序排隊執行。要知道對方剛改了什麼，跟 AI 說「看一下最近誰改了 Revit」
+（工具 revit_recent_activity）。紀錄只保留到 Revit 關閉。
+
 【常見問題】
 - 安裝完 Claude 說找不到 Revit：確認 Revit 已開啟、而且開啟時選了「一律載入」；Claude Desktop 要完全結束再開。
 - 開 Revit 時不小心選了「不要載入」：關閉 Revit 再開，會再問一次。

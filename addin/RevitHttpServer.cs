@@ -1,4 +1,4 @@
-// Revit MCP — © 2026 Rita (Rirychh)
+﻿// Revit MCP — © 2026 Rita (Rirychh)
 // https://github.com/Rirychh/revit-mcp
 // SPDX-License-Identifier: MIT
 
@@ -32,6 +32,14 @@ namespace RevitMcpAddin
 
         /// <summary>Client 必須帶的認證 header 名稱。</summary>
         public const string TokenHeader = "X-Revit-Mcp-Token";
+        public const string ClientHeader = "X-Revit-Mcp-Client";
+
+        /// <summary>呼叫端名稱：header 是 URL 編碼，解不開或沒帶就標「MCP」。</summary>
+        private static string ClientName(string? raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return "MCP";
+            try { return Uri.UnescapeDataString(raw!).Trim(); } catch { return raw!.Trim(); }
+        }
 
         /// <summary>Client 可帶的逾時 header（毫秒）；沒帶用 DefaultTimeoutMs。</summary>
         public const string TimeoutHeader = "X-Revit-Mcp-Timeout-Ms";
@@ -308,6 +316,25 @@ namespace RevitMcpAddin
                     return;
                 }
 
+                // /activity：最近的工具呼叫紀錄（誰、何時、做了什麼）。只讀記憶體，不排進主執行緒。
+                if (path == "/activity" && method == "GET")
+                {
+                    var aq = ParseQuery(req.Url);
+                    int.TryParse(aq["limit"], out var alimit);
+                    long.TryParse(aq["sinceId"], out var asince);
+                    var awrites = string.Equals(aq["writesOnly"], "true", StringComparison.OrdinalIgnoreCase);
+                    var act = JsonConvert.SerializeObject(new
+                    {
+                        success = true,
+                        data = ActivityLog.Snapshot(alimit <= 0 ? 20 : alimit, awrites, asince)
+                    });
+                    var ab = Encoding.UTF8.GetBytes(act);
+                    resp.StatusCode = 200;
+                    resp.ContentLength64 = ab.Length;
+                    await resp.OutputStream.WriteAsync(ab, 0, ab.Length);
+                    return;
+                }
+
                 // Dispatch 路由到各 Handler（透過 ExternalEvent 在 Revit 主執行緒執行）
                 // 逾時由呼叫端指定（X-Revit-Mcp-Timeout-Ms），讓 add-in 比 MCP server 先逾時：
                 // 這樣回給 AI 的是「沒有執行／仍在執行」的明確結果，而不是 server 端單方面放棄。
@@ -315,9 +342,26 @@ namespace RevitMcpAddin
                 int timeoutMs = ParseTimeout(req.Headers[TimeoutHeader]);
                 string? key = RouteGuards.IsWrite(method, path) ? method + " " + path + "\n" + body : null;
                 var query = ParseQuery(req.Url);
-                string json = await Task.Run(() =>
-                    _executor.Execute(app => Route(app, method, path, body, query), timeoutMs, key,
-                                      path == "/info" ? "" : "http", $"{RouteGuards.ToolName(method, path) ?? "?"} {method} {req.Url?.PathAndQuery}", body));
+                // 活動紀錄：呼叫端名稱由 MCP server 以 X-Revit-Mcp-Client 帶來（URL 編碼）。/info 是探索用，不記。
+                bool logActivity = path != "/info" && path != "/preflight";
+                string client = ClientName(req.Headers[ClientHeader]);
+                string toolName = RouteGuards.ToolName(method, path) ?? (method + " " + path);
+                bool isWrite = RouteGuards.IsWrite(method, path);
+                string actArgs = method == "GET" ? (req.Url?.Query ?? "").TrimStart('?') : body;
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                string json;
+                try
+                {
+                    json = await Task.Run(() =>
+                        _executor.Execute(app => Route(app, method, path, body, query), timeoutMs, key,
+                                          path == "/info" ? "" : "http", $"{RouteGuards.ToolName(method, path) ?? "?"} {method} {req.Url?.PathAndQuery}", body));
+                }
+                catch (Exception ex)
+                {
+                    if (logActivity) ActivityLog.RecordError(client, toolName, isWrite, Uri.UnescapeDataString(actArgs), ex, sw.ElapsedMilliseconds);
+                    throw;
+                }
+                if (logActivity) ActivityLog.Record(client, toolName, isWrite, Uri.UnescapeDataString(actArgs), json, sw.ElapsedMilliseconds);
 
                 var bytes = Encoding.UTF8.GetBytes(json);
                 resp.StatusCode = 200;

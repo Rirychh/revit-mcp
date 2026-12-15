@@ -55,6 +55,8 @@ import { registerViewAnnotTools } from "./tools/viewAnnot.js";
 import { registerProjectTools }  from "./tools/project.js";
 import { registerStairsSweepTools } from "./tools/stairsSweep.js";
 import { registerTypesAreasTools } from "./tools/typesAreas.js";
+import { registerActivityTools } from "./tools/activity.js";
+import { setClientName } from "./services/clientInfo.js";
 
 const INSTRUCTIONS = [
   "操作開著的 Autodesk Revit 模型。",
@@ -64,6 +66,7 @@ const INSTRUCTIONS = [
   "要確認結果長什麼樣：revit_screenshot_view，或 revit_labeled_snapshot（圖上標號對照元件 id）。",
   "多個 Revit 同時開著時，會改模型的工具要加 document（作用中檔名關鍵字）或先用 revit_use_instance 指定目標；沒指定會擋下不執行。",
   "刪除、清除、關檔、同步中央這類動作執行前先跟使用者確認。",
+  "其他 AI（例如 Grok 或 Revit 面板）可能同時在操作同一個 Revit：接手或修改前先用 revit_recent_activity 看最近誰改了什麼。",
   "回報「仍在執行」或逾時的修改不要重送；先用查詢工具確認模型狀態。",
   "新建族（build_family、輪廓族、量體）若有 %LOCALAPPDATA%\\revit-mcp\\naming.json，會自動補上設定的前綴；最終名稱以回傳結果為準。",
 ].join("\n");
@@ -113,6 +116,14 @@ installMetaMode(server);
 
 // 計時標記與統計：放在精簡模式之後，兩種模式都直接列出
 registerTimingTools(server);
+// 活動紀錄：同上，兩種模式都直接列出
+registerActivityTools(server);
+
+// 記下 MCP client 自報的名稱（claude-ai、grok…），之後每個請求都帶給 add-in 寫進活動紀錄
+server.server.oninitialized = () => {
+  const v = server.server.getClientVersion();
+  setClientName(v?.name, v?.version);
+};
 
 async function main(): Promise<void> {
   const transport = new StdioServerTransport();

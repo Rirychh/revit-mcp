@@ -6,6 +6,7 @@ import axios, { AxiosError } from "axios";
 import { REQUEST_TIMEOUT_MS, WRITE_TIMEOUT_MS, ADDIN_TIMEOUT_MARGIN_MS, PORT_RANGE_START, PORT_RANGE_COUNT } from "../constants.js";
 import { resolvePort, baseUrlFor, clearSelectedPort } from "./instances.js";
 import { authHeaders, invalidateToken, tokenFilePath } from "./token.js";
+import { clientHeader } from "./clientInfo.js";
 import type { ApiResponse } from "../types.js";
 
 /**
@@ -41,6 +42,7 @@ export async function revitRequest<T>(
         headers: {
           "Content-Type": "application/json; charset=utf-8",
           "X-Revit-Mcp-Timeout-Ms": String(addinTimeoutMs),
+          ...clientHeader(),
           ...(await authHeaders(port)),
         },
         params:  method === "get" ? params : undefined,
