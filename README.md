@@ -366,6 +366,8 @@ Claude Desktop ──stdio──▶ server/ (Node.js MCP server) ──HTTP 127.
 | Claude Desktop | 安裝精靈自動寫入 `claude_desktop_config.json` |
 | Gemini CLI | `%USERPROFILE%\.gemini\settings.json` 的 `mcpServers` |
 | Codex CLI（GPT） | `%USERPROFILE%\.codex\config.toml` 的 `[mcp_servers.revit]` |
+| Grok Build（xAI `grok`） | `grok mcp add`，或 `%USERPROFILE%\.grok\config.toml` 的 `[mcp_servers.revit]` |
+| Muse Code（Meta `muse`，Windows 需 WSL2） | WSL 內 `~/.config/muse/settings.json` 的 `mcp_servers` |
 
 Gemini CLI：
 
@@ -390,7 +392,32 @@ args = ['C:\Users\<you>\AppData\Local\Rirychh\RevitMCP\server\dist\index.js']
 tool_timeout_sec = 600
 ```
 
-ChatGPT 網頁版／桌面版只能連遠端 MCP server，不能連這個本機 stdio server。
+Grok Build：
+
+```bat
+grok mcp add revit -- "C:\Users\<you>\AppData\Local\Rirychh\RevitMCP\node\node.exe" "C:\Users\<you>\AppData\Local\Rirychh\RevitMCP\server\dist\index.js"
+```
+
+或寫進 `%USERPROFILE%\.grok\config.toml`（格式同 Codex 的 `[mcp_servers.revit]`）。`grok mcp doctor revit` 可檢查連線。
+
+Muse Code（在 WSL2 裡；`command` 用 `/mnt/c/...` 啟動 Windows 版 node.exe，才連得到 Windows 上的 Revit）：
+
+```json
+{
+  "schema_version": 1,
+  "mcp_servers": {
+    "revit": {
+      "command": "/mnt/c/Users/<you>/AppData/Local/Rirychh/RevitMCP/node/node.exe",
+      "args": ["C:\\Users\\<you>\\AppData\\Local\\Rirychh\\RevitMCP\\server\\dist\\index.js"],
+      "mode": "optional"
+    }
+  }
+}
+```
+
+第三方文件對鍵名有 `mcp_servers` 與 `mcpServers` 兩種寫法，Meta 官方文件尚未核對；若回報設定檔格式錯誤就換另一種。
+
+ChatGPT 網頁版／桌面版、Grok Bot 桌面版、Muse App 的 MCP 都在雲端執行，連不到本機 stdio server。不建議用 ngrok 等通道把 Revit 暴露到網路上。
 
 ## 編譯
 

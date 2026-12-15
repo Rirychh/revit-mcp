@@ -24,7 +24,7 @@
 - Gemini：Gemini API 金鑰（aistudio.google.com）
 「模型」欄可改模型 ID，按 Enter 套用；清空再按 Enter 恢復預設。切換 AI 會重新開始對話。
 
-【搭配 Gemini CLI 或 Codex CLI（GPT）】
+【搭配 Gemini CLI、Codex CLI（GPT）、Grok Build、Muse Code】
 安裝程式只會自動設定 Claude Desktop。其他 AI 工具要手動加設定，路徑中的 <帳號> 換成自己的 Windows 帳號名稱。
 
 Gemini CLI：編輯 %USERPROFILE%\.gemini\settings.json，加入：
@@ -45,8 +45,33 @@ Codex CLI：編輯 %USERPROFILE%\.codex\config.toml，加入：
   args = ['C:\Users\<帳號>\AppData\Local\Rirychh\RevitMCP\server\dist\index.js']
   tool_timeout_sec = 600
 
-設定完重開 Gemini CLI／Codex，說「列出 Revit 裡的樓層」測試。
-ChatGPT 網頁版／桌面版只能接遠端伺服器，不能接這個本機版本。
+Grok Build（xAI 的 grok 命令列工具）：在命令提示字元執行一行：
+  grok mcp add revit -- "C:\Users\<帳號>\AppData\Local\Rirychh\RevitMCP\node\node.exe" "C:\Users\<帳號>\AppData\Local\Rirychh\RevitMCP\server\dist\index.js"
+  或手動編輯 %USERPROFILE%\.grok\config.toml，加入：
+  [mcp_servers.revit]
+  command = 'C:\Users\<帳號>\AppData\Local\Rirychh\RevitMCP\node\node.exe'
+  args = ['C:\Users\<帳號>\AppData\Local\Rirychh\RevitMCP\server\dist\index.js']
+  tool_timeout_sec = 600
+  執行 grok mcp doctor revit 可檢查是否接上。
+
+Muse Code（Meta 的 muse 命令列工具）：Windows 上要在 WSL2 裡跑。
+  在 WSL 裡編輯 ~/.config/muse/settings.json，加入（已有其他設定時只併進 revit 這段）：
+  {
+    "schema_version": 1,
+    "mcp_servers": {
+      "revit": {
+        "command": "/mnt/c/Users/<帳號>/AppData/Local/Rirychh/RevitMCP/node/node.exe",
+        "args": ["C:\\Users\\<帳號>\\AppData\\Local\\Rirychh\\RevitMCP\\server\\dist\\index.js"],
+        "mode": "optional"
+      }
+    }
+  }
+  command 用 WSL 路徑，讓 WSL 直接啟動 Windows 版 node.exe，才連得到 Revit；args 維持 Windows 路徑。
+  若 Muse Code 說設定檔格式錯誤，把 "mcp_servers" 改成 "mcpServers" 再試。
+
+設定完重開 Gemini CLI／Codex／grok／muse，說「列出 Revit 裡的樓層」測試。
+ChatGPT 網頁版／桌面版、Grok Bot 桌面版、Muse App 的 MCP 都在雲端執行，連不到你電腦上的 Revit，
+不能接這個本機版本。不要為了接它們把 Revit 用 ngrok 之類的通道開到網路上，那等於讓外部能操作你的模型。
 
 【常見問題】
 - 「Revit 還開著」：請完全關閉 Revit（工作管理員裡也不能有 Revit.exe）。
