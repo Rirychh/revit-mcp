@@ -80,6 +80,16 @@ $dotnet = Join-Path $env:LOCALAPPDATA "Microsoft\dotnet10\dotnet.exe"
 if (-not (Test-Path $dotnet)) { $dotnet = "dotnet" }
 $env:DOTNET_CLI_UI_LANGUAGE = "en"
 
+# 確認有 .NET 10 以上的 SDK：沒有的話舊 SDK 會丟出看不懂的 CS1617（/langversion:14），先講清楚
+$sdks = @(& $dotnet --list-sdks 2>$null)
+$hasNet10 = $sdks | Where-Object { $_ -match '^(\d+)\.' -and [int]$Matches[1] -ge 10 }
+if (-not $hasNet10) {
+  Write-Host "[ERROR] 需要 .NET 10 以上的 SDK（增益集用 C# 14），這台電腦找到的 SDK：" -ForegroundColor Red
+  if ($sdks.Count) { $sdks | ForEach-Object { Write-Host "        $_" } } else { Write-Host "        （沒有，或找不到 dotnet）" }
+  Write-Host "        安裝：winget install Microsoft.DotNet.SDK.10，裝好後開新視窗再跑一次。" -ForegroundColor Yellow
+  exit 1
+}
+
 $stamp = Get-Date -Format "yyyyMMdd_HHmmss"
 
 foreach ($v in $targets) {
