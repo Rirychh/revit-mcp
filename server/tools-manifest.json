@@ -3,8 +3,8 @@
   "title": "Revit MCP tool manifest — single source of truth",
   "authority": "RevitHttpServer.Route() in RevitHttpServer.cs is the authoritative capability list. Every arm of that routing table has exactly one entry in tools[]. If you add a route, add an entry here in the same commit.",
   "naming": "Tool names follow the TypeScript MCP server (revit-mcp/src/tools/*.ts), because those are the names the user already calls from Claude Desktop. Where a route had no TS tool, a new name was coined in the same revit_<verb>_<noun> style.",
-  "routeArmCount": 167,
-  "toolCount": 167,
+  "routeArmCount": 168,
+  "toolCount": 168,
   "consumers": {
     "panel": "RevitMcpAddin Ai/RevitTools.cs — the Claude chat panel inside the Revit window. Loads this file as an embedded resource and generates its Anthropic tool definitions from it. Calls RevitHttpServer.Route() directly (in-process, via RevitApiExecutor/ExternalEvent) — it never goes over HTTP, so no token is involved.",
     "mcp": "revit-mcp/src/index.ts — the Node MCP server for Claude Desktop. Goes over authenticated HTTP. NOT yet generated from this manifest; see tsCoverage on each entry."
@@ -2068,6 +2068,118 @@
         "required": [
           "referenceSheet",
           "sheetNumbers"
+        ]
+      }
+    },
+    {
+      "name": "revit_export_sheet_set",
+      "method": "POST",
+      "route": "/sheets/export-set",
+      "summary": "依圖紙集、圖紙類別參數或圖號，一次匯出 PDF／DWG；資料夾與檔名照樣板，輸出資料夾寫 _匯出紀錄.csv。apply=false 預檢。",
+      "readOnly": false,
+      "destructive": true,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_export_sheet_set",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "v1.9 出圖批次匯出；independently implemented",
+      "notes": "destructive 因為 overwrite=true 會覆蓋同名檔。不改模型。DWG 逐張匯出，Revit 產生的檔名和樣板不同時會改名。可能跑很久（30 分鐘逾時）。",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "select": {
+            "type": "object",
+            "description": "挑圖紙（給的條件取交集）",
+            "properties": {
+              "sheetSet": {
+                "type": "string",
+                "description": "Revit 圖紙集名稱"
+              },
+              "category": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "圖紙類別參數的值"
+              },
+              "categoryParam": {
+                "type": "string",
+                "default": "圖紙類別",
+                "description": "分類用的圖紙參數名"
+              },
+              "numbers": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "圖號"
+              },
+              "exclude": {
+                "type": "object",
+                "description": "{category?, numbers?} 排除"
+              },
+              "inSheetListOnly": {
+                "type": "boolean",
+                "default": false,
+                "description": "只取勾選顯示在圖紙清單中的"
+              }
+            }
+          },
+          "formats": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "pdf",
+                "dwg"
+              ]
+            },
+            "description": "預設 [\"pdf\"]"
+          },
+          "root": {
+            "type": "string",
+            "description": "輸出根目錄"
+          },
+          "folderName": {
+            "type": "string",
+            "default": "{yyyyMMdd}_{content}",
+            "description": "子資料夾樣板"
+          },
+          "content": {
+            "type": "string",
+            "description": "填進 {content}，例如「都審平面」"
+          },
+          "fileName": {
+            "type": "string",
+            "default": "{number}_{name}",
+            "description": "檔名樣板，可用 {number} {name} {rev} {date}"
+          },
+          "pdf": {
+            "type": "object",
+            "description": "{combine?, combinedName?, color?: color|gray|bw, rasterQuality?: low|medium|high|presentation, hideCropBoundaries?, hideReferencePlane?, hideScopeBoxes?, hideUnreferencedViewTags?, maskCoincidentLines?}"
+          },
+          "dwg": {
+            "type": "object",
+            "description": "{setupName?: 專案內的 DWG 匯出設定, mergedViews?: true}"
+          },
+          "overwrite": {
+            "type": "boolean",
+            "default": false,
+            "description": "覆蓋同名檔"
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "description": "false＝預檢，true＝真的匯出"
+          }
+        },
+        "required": [
+          "select",
+          "root"
         ]
       }
     },
