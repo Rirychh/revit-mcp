@@ -316,7 +316,8 @@ namespace RevitMcpAddin
                 string? key = RouteGuards.IsWrite(method, path) ? method + " " + path + "\n" + body : null;
                 var query = ParseQuery(req.Url);
                 string json = await Task.Run(() =>
-                    _executor.Execute(app => Route(app, method, path, body, query), timeoutMs, key));
+                    _executor.Execute(app => Route(app, method, path, body, query), timeoutMs, key,
+                                      path == "/info" ? "" : "http", $"{RouteGuards.ToolName(method, path) ?? "?"} {method} {req.Url?.PathAndQuery}", body));
 
                 var bytes = Encoding.UTF8.GetBytes(json);
                 resp.StatusCode = 200;
@@ -646,6 +647,9 @@ namespace RevitMcpAddin
                 activeView         = activeUiDoc?.ActiveView?.Name ?? "",
                 documents          = docs,
                 addinVersion       = typeof(RevitHttpServer).Assembly.GetName().Version?.ToString(),
+                // 上一次 Revit 在執行工具中途結束（閃退）時的最後一筆呼叫；沒有就是 null。見 CallJournal。
+                lastCrash          = CallJournal.LastCrash,
+                journalDir         = CallJournal.Dir,
             };
 
             return JsonConvert.SerializeObject(new { success = true, data = info });

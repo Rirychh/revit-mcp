@@ -31,6 +31,8 @@ namespace RevitMcpAddin
             public Exception? Error;
             public int State = Queued;
             public string? Key;
+            public string Source = "", Label = "";
+            public string? Body;
             public readonly ManualResetEventSlim Done = new(false);
         }
 
@@ -47,9 +49,11 @@ namespace RevitMcpAddin
         /// 背景緒呼叫：把 job 排到 Revit 主緒執行並同步等待回傳。
         /// key 不為 null 時啟用重複執行防護（同一 key 尚未結束就不再排入）。
         /// </summary>
-        public string Execute(Func<UIApplication, string> job, int timeoutMs = 300000, string? key = null)
+        /// label／source／body 只用於閃退追查日誌（CallJournal），不影響執行。
+        public string Execute(Func<UIApplication, string> job, int timeoutMs = 300000, string? key = null,
+                              string source = "", string label = "", string? body = null)
         {
-            var j = new Job { Work = job, Key = key };
+            var j = new Job { Work = job, Key = key, Source = source, Label = label, Body = body };
 
             if (key != null && !_inflight.TryAdd(key, j))
                 throw new InvalidOperationException(
@@ -88,12 +92,18 @@ namespace RevitMcpAddin
             while (_queue.TryDequeue(out var j))
             {
                 if (Interlocked.CompareExchange(ref j.State, Running, Queued) != Queued)
+                {
+                    CallJournal.Skipped(j.Source, j.Label);
                     continue;   // 已被呼叫端取消
+                }
 
+                var jid = CallJournal.Begin(j.Source, j.Label, j.Body);
+                var sw = System.Diagnostics.Stopwatch.StartNew();
                 try { j.Result = j.Work(app) ?? ""; }
                 catch (Exception ex) { j.Error = ex; }
                 finally
                 {
+                    CallJournal.End(jid, sw.ElapsedMilliseconds, j.Error);
                     Interlocked.Exchange(ref j.State, Finished);
                     if (j.Key != null) _inflight.TryRemove(j.Key, out _);
                     j.Done.Set();

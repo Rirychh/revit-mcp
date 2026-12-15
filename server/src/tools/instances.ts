@@ -60,6 +60,7 @@ Args:
                   `    目前文件：${i.activeDocument || "(尚未開啟模型)"}`,
                   `    目前視圖：${i.activeView || "-"}`,
                   `    已開啟：\n    - ${docs}`,
+                  ...(i.lastCrash ? [crashLine(i.lastCrash)] : []),
                 ].join("\n");
               }),
             ].join("\n");
@@ -172,4 +173,12 @@ Args:
       }
     }
   );
+}
+
+/** 上一次閃退的一行說明（add-in 的呼叫日誌偵測到才有）。 */
+function crashLine(c: NonNullable<RevitInstance["lastCrash"]>): string {
+  const what = c.kind === "midCall"
+    ? `當時正在執行：${c.lastCall ?? "?"}`
+    : "當時沒有 MCP 工具在執行（比較像 Revit 本身或其他外掛的問題）";
+  return `    ⚠ 上次 Revit 在 ${c.when} 非正常結束。${what}\n    報告：${c.report}`;
 }

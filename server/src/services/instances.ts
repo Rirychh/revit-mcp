@@ -29,6 +29,8 @@ export interface RevitInstance {
   activeDocumentPath: string;
   activeView:         string;
   documents:          string[];
+  /** 上一次 Revit 非正常結束（閃退）的摘要；add-in 舊版或沒有閃退時不存在。 */
+  lastCrash?:         { kind: "midCall" | "idle"; when: string; pid: number; lastCall: string | null; report: string } | null;
   /** true = 埠有人聽，但讀不到內容（主執行緒忙碌、或認證失敗）。 */
   busy?:              boolean;
   /** true = add-in 在那裡，但我們沒有正確的 token（檔案被刪或 Revit 需重啟）。 */
