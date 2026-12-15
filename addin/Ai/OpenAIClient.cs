@@ -10,14 +10,15 @@ using Newtonsoft.Json.Linq;
 namespace RevitMcpAddin.Ai
 {
     /// <summary>
-    /// OpenAI Chat Completions 客戶端 + function calling 迴圈。
+    /// OpenAI 相容 Chat Completions 客戶端 + function calling 迴圈。
+    /// GPT、Muse（Meta Model API）、Grok（xAI）共用，只差端點與預設模型。
     /// 工具清單與 Claude 相同（ToolSchemas.OpenAI），工具在 Revit 主緒執行。
     /// </summary>
     public class OpenAIClient : IChatClient
     {
-        public string Model { get; set; } = AiProviders.DefaultModel(AiProvider.OpenAI);
+        public string Model { get; set; }
 
-        private const string Endpoint = "https://api.openai.com/v1/chat/completions";
+        private readonly string Endpoint;
 
         private readonly string _apiKey;
         private readonly RevitApiExecutor _executor;
@@ -28,7 +29,12 @@ namespace RevitMcpAddin.Ai
         };
 
         public OpenAIClient(string apiKey, UIApplication uiApp, RevitApiExecutor executor)
+            : this(AiProvider.OpenAI, apiKey, uiApp, executor) { }
+
+        public OpenAIClient(AiProvider provider, string apiKey, UIApplication uiApp, RevitApiExecutor executor)
         {
+            Model = AiProviders.DefaultModel(provider);
+            Endpoint = AiProviders.ChatCompletionsEndpoint(provider);
             _apiKey = apiKey;
             _executor = executor;
         }

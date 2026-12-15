@@ -17,11 +17,14 @@
    - 完全關閉 Claude Desktop（右下角系統匣圖示也要結束）再重新開啟。
 4. 在 Claude Desktop 對話中說「列出 Revit 裡的樓層」測試。
 
-【Revit 裡的對話面板：Claude／GPT／Gemini】
-面板上方「AI」選單可切換 Claude、GPT、Gemini，各家金鑰分開存（Windows 認證管理員）。
+【Revit 裡的對話面板：Claude／GPT／Gemini／Muse／Grok】
+面板上方「AI」選單可切換 Claude、GPT、Gemini、Muse、Grok，各家金鑰分開存（Windows 認證管理員）。
 - Claude：Anthropic API 金鑰（console.anthropic.com）
 - GPT：OpenAI API 金鑰（platform.openai.com）
 - Gemini：Gemini API 金鑰（aistudio.google.com）
+- Muse：Meta Model API 金鑰（dev.meta.ai），預設模型 muse-spark-1.3。
+  型號名稱帶 -contributor 的版本，Meta 可能拿對話內容訓練，公司圖面請不要用。
+- Grok：xAI API 金鑰（console.x.ai），預設模型 grok-4.5
 「模型」欄可改模型 ID，按 Enter 套用；清空再按 Enter 恢復預設。切換 AI 會重新開始對話。
 
 【搭配 Gemini CLI 或 Codex CLI（GPT）】

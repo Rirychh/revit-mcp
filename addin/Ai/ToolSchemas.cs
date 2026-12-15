@@ -9,7 +9,7 @@ namespace RevitMcpAddin.Ai
 {
     /// <summary>
     /// 把 RevitTools.Definitions()（Anthropic 格式）轉成 OpenAI、Gemini 的工具格式。
-    /// 三家共用同一份 tools-manifest.json，工具清單不會分岔。
+    /// 各家共用同一份 tools-manifest.json，工具清單不會分岔。
     /// </summary>
     public static class ToolSchemas
     {

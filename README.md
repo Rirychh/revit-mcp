@@ -357,7 +357,7 @@ Claude Desktop ──stdio──▶ server/ (Node.js MCP server) ──HTTP 127.
 
 ## 支援的 AI
 
-**Revit 內的對話面板**：上方「AI」選單切換 Claude／GPT／Gemini，各家 API 金鑰分開存在 Windows 認證管理員。「模型」欄可改模型 ID（預設 `claude-sonnet-5`、`gpt-5`、`gemini-2.5-pro`）。三家共用同一份 `tools-manifest.json`；Gemini 不支援的 JSON Schema 關鍵字會自動轉換。
+**Revit 內的對話面板**：上方「AI」選單切換 Claude／GPT／Gemini／Muse（Meta）／Grok（xAI），各家 API 金鑰分開存在 Windows 認證管理員。「模型」欄可改模型 ID（預設 `claude-sonnet-5`、`gpt-5`、`gemini-2.5-pro`、`muse-spark-1.3`、`grok-4.5`）。Muse 與 Grok 走 OpenAI 相容的 Chat Completions（`api.meta.ai`、`api.x.ai`）。各家共用同一份 `tools-manifest.json`；Gemini 不支援的 JSON Schema 關鍵字會自動轉換。
 
 **外部 MCP 客戶端**（透過 `server/`）：
 

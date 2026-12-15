@@ -8,9 +8,9 @@ using Newtonsoft.Json.Linq;
 namespace RevitMcpAddin.Ai
 {
     /// <summary>面板可選的 AI 供應商。</summary>
-    public enum AiProvider { Claude, OpenAI, Gemini }
+    public enum AiProvider { Claude, OpenAI, Gemini, Muse, Grok }  // 只往後加，設定檔存的是名稱
 
-    /// <summary>三家共用的對話介面：送一則訊息、跑完整個工具呼叫迴圈。</summary>
+    /// <summary>各家共用的對話介面：送一則訊息、跑完整個工具呼叫迴圈。</summary>
     public interface IChatClient
     {
         string Model { get; set; }
@@ -20,12 +20,14 @@ namespace RevitMcpAddin.Ai
     /// <summary>供應商的顯示名稱、預設模型、金鑰存放名稱。</summary>
     public static class AiProviders
     {
-        public static readonly AiProvider[] All = { AiProvider.Claude, AiProvider.OpenAI, AiProvider.Gemini };
+        public static readonly AiProvider[] All = { AiProvider.Claude, AiProvider.OpenAI, AiProvider.Gemini, AiProvider.Muse, AiProvider.Grok };
 
         public static string DisplayName(AiProvider p) => p switch
         {
             AiProvider.OpenAI => "GPT",
             AiProvider.Gemini => "Gemini",
+            AiProvider.Muse => "Muse",
+            AiProvider.Grok => "Grok",
             _ => "Claude"
         };
 
@@ -33,6 +35,8 @@ namespace RevitMcpAddin.Ai
         {
             AiProvider.OpenAI => "OpenAI API 金鑰",
             AiProvider.Gemini => "Gemini API 金鑰（Google AI Studio）",
+            AiProvider.Muse => "Meta Model API 金鑰（dev.meta.ai）",
+            AiProvider.Grok => "xAI API 金鑰（console.x.ai）",
             _ => "Anthropic API 金鑰"
         };
 
@@ -41,6 +45,8 @@ namespace RevitMcpAddin.Ai
         {
             AiProvider.OpenAI => "gpt-5",
             AiProvider.Gemini => "gemini-2.5-pro",
+            AiProvider.Muse => "muse-spark-1.3",
+            AiProvider.Grok => "grok-4.5",
             _ => "claude-sonnet-5"
         };
 
@@ -49,14 +55,24 @@ namespace RevitMcpAddin.Ai
         {
             AiProvider.OpenAI => "revit-mcp-openai",
             AiProvider.Gemini => "revit-mcp-gemini",
+            AiProvider.Muse => "revit-mcp-muse",
+            AiProvider.Grok => "revit-mcp-grok",
             _ => "revit-mcp"
         };
 
         public static IChatClient Create(AiProvider p, string apiKey, Autodesk.Revit.UI.UIApplication uiApp, RevitApiExecutor executor) => p switch
         {
-            AiProvider.OpenAI => new OpenAIClient(apiKey, uiApp, executor),
+            AiProvider.OpenAI or AiProvider.Muse or AiProvider.Grok => new OpenAIClient(p, apiKey, uiApp, executor),
             AiProvider.Gemini => new GeminiClient(apiKey, uiApp, executor),
             _ => new AnthropicClient(apiKey, uiApp, executor)
+        };
+
+        /// <summary>OpenAI 相容的 Chat Completions 端點。Muse（Meta Model API）與 Grok（xAI）都走這個格式。</summary>
+        public static string ChatCompletionsEndpoint(AiProvider p) => p switch
+        {
+            AiProvider.Muse => "https://api.meta.ai/v1/chat/completions",
+            AiProvider.Grok => "https://api.x.ai/v1/chat/completions",
+            _ => "https://api.openai.com/v1/chat/completions"
         };
 
         public const string SystemPrompt =
