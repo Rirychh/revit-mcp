@@ -27,9 +27,8 @@ await new Promise((r) => srv.listen(0, "127.0.0.1", r));
 const base = `http://127.0.0.1:${srv.address().port}/v1`;
 
 async function connect(extraEnv = {}) {
-  const env = { ...process.env, LOCALAPPDATA: appData, REVIT_PORT_RANGE_START: "1", REVIT_PORT_RANGE_COUNT: "1", XAI_BASE_URL: base, ...extraEnv };
-  delete env.XAI_API_KEY;
-  if (extraEnv.XAI_API_KEY) env.XAI_API_KEY = extraEnv.XAI_API_KEY;
+  const env = { ...process.env, LOCALAPPDATA: appData, REVIT_PORT_RANGE_START: "1", REVIT_PORT_RANGE_COUNT: "1", XAI_BASE_URL: base, GEMINI_BASE_URL: base, ...extraEnv };
+  for (const k of ["XAI_API_KEY", "GEMINI_API_KEY"]) { delete env[k]; if (extraEnv[k]) env[k] = extraEnv[k]; }
   const c = new Client({ name: "test", version: "1" });
   await c.connect(new StdioClientTransport({ command: process.execPath, args: ["dist/index.js"], stderr: "ignore", env }));
   return c;
@@ -57,6 +56,16 @@ c = await connect({ REVIT_MCP_MODE: "meta" });
 check("金鑰檔也可以；精簡模式同樣列出", (await c.listTools()).tools.some((t) => t.name === "ask_grok"));
 r = await c.callTool({ name: "ask_grok", arguments: { prompt: "hi" } });
 check("API 錯誤原樣回報", r.isError === true && textOf(r).includes("401"), textOf(r));
+await c.close();
+
+// ── Gemini：同一套，換金鑰與預設模型 ──
+c = await connect({ GEMINI_API_KEY: "test-key" });
+let names = (await c.listTools()).tools.map((t) => t.name);
+check("Gemini 金鑰：列出 ask_gemini", names.includes("ask_gemini"));
+r = await c.callTool({ name: "ask_gemini", arguments: { prompt: "第二意見？" } });
+const g = got.at(-1);
+check("ask_gemini 用 gemini-2.5-pro、帶 Bearer 金鑰", g?.body.model === "gemini-2.5-pro" && g.auth === "Bearer test-key" && g.url === "/v1/chat/completions", JSON.stringify(g));
+check("ask_gemini 回傳答案並標明 Gemini", textOf(r).includes("【Gemini（gemini-2.5-pro）的回答】"), textOf(r));
 await c.close();
 
 srv.close();

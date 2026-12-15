@@ -80,11 +80,12 @@ ChatGPT 網頁版／桌面版、Grok Bot 桌面版、Muse App 的 MCP 都在雲�
 兩邊可以同時接同一個 Revit，會依序排隊執行。要知道對方剛改了什麼，跟 AI 說「看一下最近誰改了 Revit」
 （工具 revit_recent_activity）。紀錄只保留到 Revit 關閉。
 
-【讓 Claude 叫 Grok 幫忙】
-1. 到 console.x.ai 申請 xAI API 金鑰。
-2. 在 %LOCALAPPDATA%\revit-mcp\ 資料夾新增 xai-key.txt，內容只放金鑰一行。
-3. 完全結束並重開 Claude Desktop。之後跟 Claude 說「問 Grok ……」即可。
-Claude 只會把它寫給 Grok 的文字送到 xAI，Grok 不會直接改 Revit。公司機密資料請不要叫它送出去。
+【讓 Claude 叫 Grok 或 Gemini 幫忙】
+1. 申請金鑰：Grok 到 console.x.ai；Gemini 到 aistudio.google.com。
+2. 在 %LOCALAPPDATA%\revit-mcp\ 資料夾新增金鑰檔，內容只放金鑰一行：
+   Grok 用 xai-key.txt，Gemini 用 gemini-key.txt（只要其中一家就只放一個）。
+3. 完全結束並重開 Claude Desktop。之後跟 Claude 說「問 Grok ……」或「問 Gemini ……」即可。
+Claude 只會把它寫給對方的文字送出去，對方不會直接改 Revit。公司機密資料請不要叫它送出去。
 
 【常見問題】
 - 安裝完 Claude 說找不到 Revit：確認 Revit 已開啟、而且開啟時選了「一律載入」；Claude Desktop 要完全結束再開。
