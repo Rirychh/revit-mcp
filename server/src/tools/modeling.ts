@@ -201,4 +201,60 @@ Args:
       apply: z.boolean().default(false),
     }).strict(), annotations: W,
   }, call("/families/load"));
+
+  server.registerTool("revit_place_adaptive", {
+    title: "Place adaptive components",
+    description: `依點位批次放置自適應元件（例如 4 點面板）。每個實例的點數要等於族的放置點數，依放置點編號排序。
+只放置，不建立自適應族；族要先載入專案（沒有就先用 revit_load_families）。
+coords="shared" 時把共用座標換成內部座標。分批提交，整次包在一個可復原群組，任一批失敗整次回復。
+apply=false（預設）只預檢：回報族的放置點數、要放幾個、哪些點數不符。apply=true 寫入。
+Args:
+  - type: 自適應類型名稱或「族:類型」
+  - family: 族名（類型名重複時用）
+  - instances: [{ pointsMm:[[x,y,z],...], params?:{參數:值}, flip? }]
+  - csvPath: 改用 CSV（欄 x1,y1,z1,x2,…；可加 flip、param:參數名）
+  - coords: "internal"（預設）｜"shared"
+  - batchSize: 每批幾個實例（預設 200）
+  - apply: false = 預檢；true = 寫入`,
+    inputSchema: z.object({
+      family: z.string().optional(),
+      type: z.string().min(1),
+      instances: z.array(z.object({
+        pointsMm: z.array(Pt3).min(1),
+        params: z.record(z.string(), z.unknown()).optional(),
+        flip: z.boolean().optional(),
+      }).strict()).optional(),
+      csvPath: z.string().optional(),
+      coords: z.enum(["internal", "shared"]).default("internal"),
+      batchSize: z.number().int().min(1).default(200),
+      apply: z.boolean().default(false),
+    }).strict(), annotations: W,
+  }, call("/adaptive/place"));
+
+  server.registerTool("revit_edit_adaptive_points", {
+    title: "Edit adaptive component points",
+    description: `改自適應元件的放置點。兩種方式擇一：
+- pointsMm：整組取代（只能給一個實例）
+- moves：依點編號（從 0 起）位移 dx/dy/dz（mm），可套到多個實例
+群組內實例跳過。整次包在一個可復原群組。
+apply=false（預設）只預檢：回報每點目前與改後座標。apply=true 寫入。
+Args:
+  - instanceIds: 自適應元件 id
+  - pointsMm: [[x,y,z],...]
+  - moves: [{ index, dxMm?, dyMm?, dzMm? }]
+  - coords: "internal"（預設）｜"shared"
+  - apply: false = 預檢；true = 寫入`,
+    inputSchema: z.object({
+      instanceIds: z.array(z.number().int()).min(1),
+      pointsMm: z.array(Pt3).optional(),
+      moves: z.array(z.object({
+        index: z.number().int().min(0),
+        dxMm: z.number().optional(),
+        dyMm: z.number().optional(),
+        dzMm: z.number().optional(),
+      }).strict()).optional(),
+      coords: z.enum(["internal", "shared"]).default("internal"),
+      apply: z.boolean().default(false),
+    }).strict(), annotations: W,
+  }, call("/adaptive/edit-points"));
 }

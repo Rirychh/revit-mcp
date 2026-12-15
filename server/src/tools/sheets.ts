@@ -207,4 +207,48 @@ Args:
       apply: z.boolean().default(false),
     }).strict(), annotations: W,
   }, async (a) => { try { return ok(await revitRequest<Any>("post", "/sheets/align-viewports", undefined, a)); } catch (e) { return err(e); } });
+
+  server.registerTool("revit_export_sheet_set", {
+    title: "Export a sheet set to PDF / DWG",
+    description: `依圖紙集、圖紙類別參數或圖號，一次匯出 PDF／DWG；資料夾與檔名照樣板，輸出資料夾寫 _匯出紀錄.csv。不改模型。
+Args:
+  - select: {sheetSet?, category?[], categoryParam?（預設「圖紙類別」）, numbers?[], exclude?:{category?, numbers?}, inSheetListOnly?}；給的條件取交集
+  - formats: ["pdf"]（預設）、["dwg"] 或兩者
+  - root: 輸出根目錄；folderName 預設 "{yyyyMMdd}_{content}"，content 例如「都審平面」
+  - fileName: 預設 "{number}_{name}"，可用 {number} {name} {rev} {date}
+  - pdf: {combine?, combinedName?, color?: color|gray|bw, rasterQuality?, hideCropBoundaries?, hideReferencePlane?, hideScopeBoxes?}
+  - dwg: {setupName?（專案內的匯出設定）, mergedViews?（預設 true）}
+  - overwrite: 覆蓋同名檔（預設 false＝略過）
+  - apply: ${applyDesc}
+張數多時可能要數分鐘。`,
+    inputSchema: z.object({
+      select: z.object({
+        sheetSet: z.string().optional(),
+        category: z.union([z.string(), z.array(z.string())]).optional(),
+        categoryParam: z.string().optional(),
+        numbers: z.array(z.string()).optional(),
+        exclude: z.object({
+          category: z.union([z.string(), z.array(z.string())]).optional(),
+          numbers: z.array(z.string()).optional(),
+        }).strict().optional(),
+        inSheetListOnly: z.boolean().optional(),
+      }).strict(),
+      formats: z.array(z.enum(["pdf", "dwg"])).optional(),
+      root: z.string().min(1),
+      folderName: z.string().optional(),
+      content: z.string().optional(),
+      fileName: z.string().optional(),
+      pdf: z.object({
+        combine: z.boolean().optional(), combinedName: z.string().optional(),
+        color: z.enum(["color", "gray", "bw"]).optional(),
+        rasterQuality: z.enum(["low", "medium", "high", "presentation"]).optional(),
+        hideCropBoundaries: z.boolean().optional(), hideReferencePlane: z.boolean().optional(),
+        hideScopeBoxes: z.boolean().optional(), hideUnreferencedViewTags: z.boolean().optional(),
+        maskCoincidentLines: z.boolean().optional(),
+      }).strict().optional(),
+      dwg: z.object({ setupName: z.string().optional(), mergedViews: z.boolean().optional() }).strict().optional(),
+      overwrite: z.boolean().default(false),
+      apply: z.boolean().default(false),
+    }).strict(), annotations: { ...W, destructiveHint: true },
+  }, async (a) => { try { return ok(await revitRequest<Any>("post", "/sheets/export-set", undefined, a, 30 * 60 * 1000)); } catch (e) { return err(e); } });
 }
