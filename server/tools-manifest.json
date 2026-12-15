@@ -3,8 +3,8 @@
   "title": "Revit MCP tool manifest — single source of truth",
   "authority": "RevitHttpServer.Route() in RevitHttpServer.cs is the authoritative capability list. Every arm of that routing table has exactly one entry in tools[]. If you add a route, add an entry here in the same commit.",
   "naming": "Tool names follow the TypeScript MCP server (revit-mcp/src/tools/*.ts), because those are the names the user already calls from Claude Desktop. Where a route had no TS tool, a new name was coined in the same revit_<verb>_<noun> style.",
-  "routeArmCount": 170,
-  "toolCount": 170,
+  "routeArmCount": 172,
+  "toolCount": 172,
   "consumers": {
     "panel": "RevitMcpAddin Ai/RevitTools.cs — the Claude chat panel inside the Revit window. Loads this file as an embedded resource and generates its Anthropic tool definitions from it. Calls RevitHttpServer.Route() directly (in-process, via RevitApiExecutor/ExternalEvent) — it never goes over HTTP, so no token is involved.",
     "mcp": "revit-mcp/src/index.ts — the Node MCP server for Claude Desktop. Goes over authenticated HTTP. NOT yet generated from this manifest; see tsCoverage on each entry."
@@ -1591,6 +1591,180 @@
         "required": [
           "columns",
           "topMm"
+        ]
+      }
+    },
+    {
+      "name": "revit_place_adaptive",
+      "method": "POST",
+      "route": "/adaptive/place",
+      "summary": "依點位批次放置自適應元件（例如 4 點面板），點數要等於族的放置點數；coords=shared 時把共用座標換成內部座標。apply=false 預檢。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_place_adaptive",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "自適應元件；independently implemented",
+      "notes": "只放置，不建立自適應族。分批提交，全部包在 TransactionGroup「MCP: revit_place_adaptive」，任一批失敗整次回復。",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "family": {
+            "type": "string",
+            "description": "族名（類型名重複時用）"
+          },
+          "type": {
+            "type": "string",
+            "description": "自適應類型名稱或「族:類型」"
+          },
+          "instances": {
+            "type": "array",
+            "description": "每個實例的放置點",
+            "items": {
+              "type": "object",
+              "properties": {
+                "pointsMm": {
+                  "type": "array",
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    },
+                    "minItems": 2,
+                    "maxItems": 3,
+                    "description": "[x, y, z] mm"
+                  },
+                  "description": "依放置點編號排序"
+                },
+                "params": {
+                  "type": "object",
+                  "description": "{參數: 值}"
+                },
+                "flip": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "pointsMm"
+              ]
+            }
+          },
+          "csvPath": {
+            "type": "string",
+            "description": "改用 CSV：欄 x1,y1,z1,x2,…（mm），可加 flip、param:參數名"
+          },
+          "coords": {
+            "type": "string",
+            "enum": [
+              "internal",
+              "shared"
+            ],
+            "default": "internal",
+            "description": "點位座標系"
+          },
+          "batchSize": {
+            "type": "integer",
+            "default": 200,
+            "description": "每批幾個實例"
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "description": "false＝預檢，true＝寫入模型"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      }
+    },
+    {
+      "name": "revit_edit_adaptive_points",
+      "method": "POST",
+      "route": "/adaptive/edit-points",
+      "summary": "改自適應元件的放置點：pointsMm 整組取代（一次一個實例）或 moves 依點編號位移。apply=false 預檢。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_edit_adaptive_points",
+      "tsCoverage": "covered",
+      "shapeAuthority": "manifest",
+      "source": "自適應元件；independently implemented",
+      "notes": "群組內實例跳過。包在 TransactionGroup「MCP: revit_edit_adaptive_points」。",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "instanceIds": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "minItems": 1,
+            "description": "自適應元件 id"
+          },
+          "pointsMm": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 2,
+              "maxItems": 3,
+              "description": "[x, y, z] mm"
+            },
+            "description": "整組取代（只能一個實例）"
+          },
+          "moves": {
+            "type": "array",
+            "description": "個別位移",
+            "items": {
+              "type": "object",
+              "properties": {
+                "index": {
+                  "type": "integer",
+                  "description": "放置點編號（從 0 起）"
+                },
+                "dxMm": {
+                  "type": "number"
+                },
+                "dyMm": {
+                  "type": "number"
+                },
+                "dzMm": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "index"
+              ]
+            }
+          },
+          "coords": {
+            "type": "string",
+            "enum": [
+              "internal",
+              "shared"
+            ],
+            "default": "internal"
+          },
+          "apply": {
+            "type": "boolean",
+            "default": false,
+            "description": "false＝預檢，true＝寫入模型"
+          }
+        },
+        "required": [
+          "instanceIds"
         ]
       }
     },

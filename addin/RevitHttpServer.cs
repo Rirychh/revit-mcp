@@ -382,6 +382,8 @@ namespace RevitMcpAddin
                 "/walls"      when method == "POST" => new BuildHandler(uiApp, doc).CreateWalls(body),
                 "/floors"     when method == "POST" => new BuildHandler(uiApp, doc).CreateFloors(body),
                 "/columns"    when method == "POST" => new BuildHandler(uiApp, doc).CreateColumns(body),
+                "/adaptive/place"       when method == "POST" => new AdaptiveHandler(doc).Place(body),
+                "/adaptive/edit-points" when method == "POST" => new AdaptiveHandler(doc).EditPoints(body),
 
                 "/rooms"  when method == "GET" => elementHandler.ListRooms(qs),
                 "/rooms/linked" when method == "GET" => new LinkedRoomHandler(doc).ListRooms(qs),
