@@ -31,6 +31,7 @@ $payload = Join-Path $stage "payload"
 Copy-Item (Join-Path $root "installer\_雙擊我_RevitMCP安裝.hta") $stage
 Copy-Item (Join-Path $root "installer\install_revitmcp.ps1") $stage
 Copy-Item (Join-Path $root "installer\安裝說明.txt") $stage
+Copy-Item (Join-Path $root "installer\AGENT-SETUP.md") $stage
 
 # add-in
 foreach ($v in $Versions) {
