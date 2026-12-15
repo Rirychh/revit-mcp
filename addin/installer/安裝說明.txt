@@ -51,10 +51,10 @@ Grok Build（xAI 的 grok 命令列工具）：在命令提示字元執行一行
   [mcp_servers.revit]
   command = 'C:\Users\<帳號>\AppData\Local\Rirychh\RevitMCP\node\node.exe'
   args = ['C:\Users\<帳號>\AppData\Local\Rirychh\RevitMCP\server\dist\index.js']
-  tool_timeout_sec = 600
   執行 grok mcp doctor revit 可檢查是否接上。
+  Grok Build 也會讀 Claude Code 的設定（~/.claude.json、專案的 .mcp.json），那邊已有 revit 時可能重複出現，留一個就好。
 
-Muse Code（Meta 的 muse 命令列工具）：Windows 上要在 WSL2 裡跑。
+Muse Code（Meta 的 muse 命令列工具）：沒有新增指令，要直接改設定檔。以下以 WSL2 為例。
   在 WSL 裡編輯 ~/.config/muse/settings.json，加入（已有其他設定時只併進 revit 這段）：
   {
     "schema_version": 1,
@@ -67,7 +67,8 @@ Muse Code（Meta 的 muse 命令列工具）：Windows 上要在 WSL2 裡跑。
     }
   }
   command 用 WSL 路徑，讓 WSL 直接啟動 Windows 版 node.exe，才連得到 Revit；args 維持 Windows 路徑。
-  若 Muse Code 說設定檔格式錯誤，把 "mcp_servers" 改成 "mcpServers" 再試。
+  這是舊寫法（mcp_servers＋mode），Muse Code 仍接受；檔案裡若已用新寫法 mcpServers，就照新寫法併進去，
+  兩種寫法不能同時出現，否則會報錯。"schema_version": 1 一定要有。
 
 設定完重開 Gemini CLI／Codex／grok／muse，說「列出 Revit 裡的樓層」測試。
 ChatGPT 網頁版／桌面版、Grok Bot 桌面版、Muse App 的 MCP 都在雲端執行，連不到你電腦上的 Revit，
