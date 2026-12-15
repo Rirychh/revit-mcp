@@ -1,7 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { revitRequest } from "../services/revitClient.js";
-import { applyArg, preflightResult } from "../services/preflight.js";
+import { applyArg, preflightResult, legacyRequest } from "../services/preflight.js";
 
 /** 幾何一律 mm、專案座標。Revit 內部英呎換算在 add-in 端處理。 */
 
@@ -106,7 +106,7 @@ Args:
     },
     async (params) => {
       try {
-        const r = await revitRequest<CreateLevelsResult>("post", "/levels", undefined, params);
+        const r = await legacyRequest<CreateLevelsResult>("post", "/levels", params);
         const pf = preflightResult(r); if (pf) return pf;
         const sample = r.levels.slice(0, 8)
           .map(l => `  - [${l.id}] ${l.name} @ ${l.elevation.toFixed(0)} mm`).join("\n");
@@ -261,7 +261,7 @@ Args:
     },
     async (params) => {
       try {
-        const r = await revitRequest<CreateFloorsResult>("post", "/floors", undefined, params);
+        const r = await legacyRequest<CreateFloorsResult>("post", "/floors", params);
         const pf = preflightResult(r); if (pf) return pf;
         const text = `✅ 建立樓板 **${r.created}** 片，挑空開口 **${r.openings}** 處`
           + `（型別：${r.floorTypeUsed}）` + skipBlock(r.skipped);
@@ -303,7 +303,7 @@ Args:
     },
     async (params) => {
       try {
-        const r = await revitRequest<CreateColumnsResult>("post", "/columns", undefined, params);
+        const r = await legacyRequest<CreateColumnsResult>("post", "/columns", params);
         const pf = preflightResult(r); if (pf) return pf;
         const text = `✅ 建立圓柱 **${r.created}** 支` + skipBlock(r.skipped);
         return { content: [{ type: "text", text }], structuredContent: r as unknown as Record<string, unknown> };
