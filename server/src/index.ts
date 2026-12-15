@@ -57,6 +57,7 @@ import { registerStairsSweepTools } from "./tools/stairsSweep.js";
 import { registerTypesAreasTools } from "./tools/typesAreas.js";
 import { registerActivityTools } from "./tools/activity.js";
 import { setClientName } from "./services/clientInfo.js";
+import { registerAskGrokTools } from "./tools/askGrok.js";
 
 const INSTRUCTIONS = [
   "操作開著的 Autodesk Revit 模型。",
@@ -124,6 +125,8 @@ server.server.oninitialized = () => {
   const v = server.server.getClientVersion();
   setClientName(v?.name, v?.version);
 };
+// Claude 叫 Grok 幫忙：有 xAI 金鑰才列出，兩種模式都直接列出
+registerAskGrokTools(server);
 
 async function main(): Promise<void> {
   const transport = new StdioServerTransport();
