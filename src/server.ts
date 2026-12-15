@@ -59,6 +59,7 @@ import { registerViewerTools }   from "./tools/viewer.js";
 import { installConfirmGuard }   from "./services/confirmGuard.js";
 import { installMetaMode }    from "./services/metaMode.js";
 import { installAuditContext }   from "./services/audit.js";
+import { installTiming, registerTimingTools } from "./services/timing.js";
 
 import { registerIfcTools }      from "./tools/ifc.js";
 import { registerCadFileTools }  from "./tools/cadFile.js";
@@ -89,7 +90,7 @@ const INSTRUCTIONS = [
 /** 建立並註冊所有工具的 MCP server。stdio 入口（index.ts）與指令列（cli.ts）共用。 */
 export function createServer(): McpServer {
   const server = new McpServer(
-    { name: "revit-mcp-server", version: "1.11.3" },
+    { name: "revit-mcp-server", version: "1.11.7" },
     { instructions: INSTRUCTIONS },
   );
 
@@ -101,6 +102,9 @@ export function createServer(): McpServer {
   installTargetGuard(server);
   // 在 targetGuard 外層：先整理描述（Args 搬進參數說明、加相近工具），再交給 targetGuard
   installCompactTools(server);
+
+  // 計時記錄（REVIT_MCP_TIMING=on 或 rules.json "timing": true）：每次工具呼叫寫一列 CSV（公開版移植）
+  installTiming(server);
 
   // 最外層：記錄每支工具屬於哪一組，並拿掉 rules.json 停用的工具
   installToolsets(server);
@@ -140,6 +144,7 @@ export function createServer(): McpServer {
     registerAnalysisTools(server);
     registerProjectTools(server);
     registerStandardsTools(server);
+    registerTimingTools(server);     // 公開版移植：revit_timing_mark／revit_timing_summary
   });
   group("mep",    () => registerMepTools(server));
   group("site",   () => { registerSiteTools(server); registerLinkedTools(server); });

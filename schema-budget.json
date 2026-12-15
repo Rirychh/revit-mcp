@@ -1,0 +1,17 @@
+{
+  "note": "每個對話開始時工具定義的 token 預算（o200k_base）。node schema_budget.mjs 量測；超過上限就失敗。上限調整要寫理由在 reason。",
+  "tokenizer": "o200k_base",
+  "modes": {
+    "full": {
+      "maxTotal": 118000,
+      "maxPerTool": 2600,
+      "reason": "本機發布版 241 支工具（2026-12-15 量測 112,378）＋5% 餘裕；最大單支 revit_build_family 2,495"
+    },
+    "meta": {
+      "maxTotal": 4600,
+      "maxPerTool": 800,
+      "maxCount": 14,
+      "reason": "精簡模式 12 支（量測 4,343）＋5% 餘裕"
+    }
+  }
+}

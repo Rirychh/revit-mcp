@@ -1,28 +1,35 @@
 {
   "name": "revit-mcp-server",
-  "version": "1.11.4",
+  "version": "1.11.7",
   "description": "MCP Server for Autodesk Revit integration — lets Claude query and control Revit models",
   "type": "module",
   "main": "dist/index.js",
-  "bin": { "revit-cli": "dist/cli.js" },
+  "bin": {
+    "revit-cli": "dist/cli.js"
+  },
   "scripts": {
     "start": "node dist/index.js",
-    "cli":   "node dist/cli.js",
-    "dev":   "tsx watch src/index.ts",
+    "cli": "node dist/cli.js",
+    "dev": "tsx watch src/index.ts",
     "build": "tsc",
-    "test":  "npm run build && node verify_tools.mjs && node test_target_guard.mjs && node test_guards.mjs && node test_filled_region_tools.mjs && node test_file_tools.mjs",
+    "test": "npm run build && node verify_tools.mjs && node test_target_guard.mjs && node test_guards.mjs && node test_filled_region_tools.mjs && node test_file_tools.mjs && node test_timing.mjs && node eval/run_eval.mjs --selftest && node schema_budget.mjs",
+    "budget": "node schema_budget.mjs",
+    "eval": "node eval/run_eval.mjs",
     "clean": "rm -rf dist"
   },
-  "engines": { "node": ">=18" },
+  "engines": {
+    "node": ">=18"
+  },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.6.1",
     "axios": "^1.7.9",
     "rhino3dm": "8.35.0",
-    "zod":   "^3.23.8"
+    "zod": "^3.23.8"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
-    "tsx":         "^4.19.2",
-    "typescript":  "^5.7.2"
+    "js-tiktoken": "^1.0.21",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
   }
 }

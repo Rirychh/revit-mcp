@@ -58,7 +58,7 @@ const declared = new Map(manifest.tools.map((t) => [t.name, t]));
 
 // 這兩支是 MCP 端的多實例探測工具，刻意不對應任何 addin 路由，不在 manifest 內。
 // revit_apply_table、revit_save_pipeline_button 是 MCP 端組合工具（呼叫既有路由），也不在 manifest 內。
-const EXPECTED_EXTRA = new Set(["revit_list_instances", "revit_use_instance", "revit_toolsets",
+const EXPECTED_EXTRA = new Set(["revit_list_instances", "revit_use_instance", "revit_toolsets", "revit_timing_mark", "revit_timing_summary",
   "revit_apply_table", "revit_save_pipeline_button",
   // revit_elevator 也是組合工具：查 /levels、/parameters/values，再用 /pipeline 一次建電梯三件組
   "revit_elevator",
