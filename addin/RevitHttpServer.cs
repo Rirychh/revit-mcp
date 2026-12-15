@@ -404,6 +404,8 @@ namespace RevitMcpAddin
                 "/walls"      when method == "POST" => new BuildHandler(uiApp, doc).CreateWalls(body),
                 "/floors"     when method == "POST" => new BuildHandler(uiApp, doc).CreateFloors(body),
                 "/columns"    when method == "POST" => new BuildHandler(uiApp, doc).CreateColumns(body),
+                "/adaptive/place"       when method == "POST" => new AdaptiveHandler(doc).Place(body),
+                "/adaptive/edit-points" when method == "POST" => new AdaptiveHandler(doc).EditPoints(body),
 
                 "/rooms"  when method == "GET" => elementHandler.ListRooms(qs),
                 "/rooms/linked" when method == "GET" => new LinkedRoomHandler(doc).ListRooms(qs),
@@ -447,6 +449,7 @@ namespace RevitMcpAddin
                 "/sheets/revision-notes"  when method == "POST" => new SheetHandler(doc).RevisionNotes(body),
                 "/sheets/build-set"       when method == "POST" => new SheetSetHandler(doc).BuildSet(body),
                 "/sheets/align-viewports" when method == "POST" => new SheetSetHandler(doc).AlignViewports(body),
+                "/sheets/export-set"      when method == "POST" => new SheetExportHandler(doc).ExportSet(body),
                 "/revisions"              when method == "GET"  => new SheetHandler(doc).ListRevisions(),
                 "/revisions/cloud-notes"  when method == "POST" => new SheetHandler(doc).CloudNotes(body),
 
@@ -483,6 +486,7 @@ namespace RevitMcpAddin
 
                 // ── 模型健檢／效能／警告 ─────────────────────
                 "/qc/health"        when method == "GET"  => new ModelQcHandler(doc).Health(qs),
+                "/qc/report"        when method == "POST" => new QcReportHandler(doc).Report(body),
                 "/qc/performance"   when method == "POST" => new ModelQcHandler(doc).Performance(body),
                 "/warnings"         when method == "GET"  => new WarningsHandler(doc).List(qs),
                 "/warnings/resolve" when method == "POST" => new WarningsHandler(doc).Resolve(body),
@@ -575,6 +579,7 @@ namespace RevitMcpAddin
                 "/stairs"              when method == "POST" => new StairsSweepHandler(doc).Stairs(body),
                 "/railings"            when method == "POST" => new StairsSweepHandler(doc).Railings(body),
                 "/families/profile"    when method == "POST" => new StairsSweepHandler(doc).ProfileFamily(body),
+                "/families/constraints" when method == "POST" => new FamilyConstraintsHandler(doc).Build(body),
                 "/sweeps"              when method == "POST" => new StairsSweepHandler(doc).Sweeps(body),
                 "/areas"               when method == "POST" => new AreaCurtainHandler(doc).Areas(body),
                 "/curtain"             when method == "POST" => new AreaCurtainHandler(doc).Curtain(body),
