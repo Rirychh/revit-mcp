@@ -352,13 +352,18 @@ Claude、Grok（Grok Build）與 Revit 內的對話面板可以同時接同一�
 - 呼叫端名稱取自 MCP client 自報的名稱（例如 `claude-ai`、`grok`）；想自訂可在 MCP 設定加環境變數 `REVIT_MCP_CLIENT`（例如「Rita 的 Grok」）。面板的呼叫標為「Revit 面板」。
 - 同時下指令時 Revit 會依序排隊執行；同一個元件仍建議一次只讓一邊修改。紀錄不落地，Revit 關掉就清空（要追查閃退請看下一節的日誌）。
 
-## Claude 叫 Grok 幫忙（ask_grok）
+## Claude 叫 Grok／Gemini 幫忙（ask_grok、ask_gemini）
 
-設好 xAI API 金鑰後，MCP server 會多一支 `ask_grok`：Claude 可以把問題或子任務（第二意見、查核、改寫、分工）交給 Grok，拿回 Grok 的回答。
+設好金鑰後，MCP server 會多出對應的工具：Claude 可以把問題或子任務（第二意見、查核、改寫、分工）交給 Grok 或 Gemini，拿回它們的回答。
 
-- 金鑰放在 `%LOCALAPPDATA%\revit-mcp\xai-key.txt`（一行），或在 MCP 設定加環境變數 `XAI_API_KEY`。沒有金鑰就不列出這支工具。
-- 模型預設 `grok-4.5`，可用 `GROK_MODEL` 改，或呼叫時帶 `model`。
-- 只送 Claude 寫進 `prompt`／`context` 的文字到 xAI；Grok 不會直接操作 Revit。要 Grok 自己動模型，請讓 Grok Build 接 Revit MCP（見上方外部 MCP 客戶端）。
+| 工具 | 金鑰（擇一） | 預設模型（環境變數可改） |
+|---|---|---|
+| `ask_grok` | `XAI_API_KEY`，或 `%LOCALAPPDATA%\revit-mcp\xai-key.txt` | `grok-4.5`（`GROK_MODEL`） |
+| `ask_gemini` | `GEMINI_API_KEY`，或 `%LOCALAPPDATA%\revit-mcp\gemini-key.txt` | `gemini-2.5-pro`（`GEMINI_MODEL`） |
+
+- 沒有金鑰的那一家不會列出。呼叫時也可以帶 `model`。
+- 兩家都走 OpenAI 相容 Chat Completions（`api.x.ai/v1`、`generativelanguage.googleapis.com/v1beta/openai`）。
+- 只送 Claude 寫進 `prompt`／`context` 的文字；對方不會直接操作 Revit。要 Grok 或 Gemini 自己動模型，請讓 Grok Build、Gemini CLI 接 Revit MCP（見上方外部 MCP 客戶端）。
 
 ## 閃退追查日誌
 
@@ -383,7 +388,7 @@ Claude、Grok（Grok Build）與 Revit 內的對話面板可以同時接同一�
 | Gemini CLI | `%USERPROFILE%\.gemini\settings.json` 的 `mcpServers` |
 | Codex CLI（GPT） | `%USERPROFILE%\.codex\config.toml` 的 `[mcp_servers.revit]` |
 | Grok Build（xAI `grok`） | `grok mcp add`，或 `%USERPROFILE%\.grok\config.toml` 的 `[mcp_servers.revit]` |
-| Muse Code（Meta `muse`） | `~/.config/muse/settings.json`（範例以 WSL2 為例） |
+| Muse Code（Meta `muse`，原生 Windows） | `muse mcp add revit --user -- ...`，寫入 `%USERPROFILE%\.config\muse\settings.json` |
 
 Gemini CLI：
 
@@ -416,22 +421,13 @@ grok mcp add revit -- "C:\Users\<you>\AppData\Local\Rirychh\RevitMCP\node\node.e
 
 或寫進 `%USERPROFILE%\.grok\config.toml` 的 `[mcp_servers.revit]`（`command`／`args`，工具逾時預設 6000 秒不用改）。`grok mcp doctor revit` 可檢查連線。Grok Build 也會讀 `~/.claude.json` 與專案 `.mcp.json`，Claude Code 已設好 revit 時可能重複。
 
-Muse Code（沒有 `mcp add` 指令，直接改設定檔；以 WSL2 為例，`command` 用 `/mnt/c/...` 啟動 Windows 版 node.exe，才連得到 Windows 上的 Revit）：
+Muse Code（原生 Windows 版，1.4.28 實測）：
 
-```json
-{
-  "schema_version": 1,
-  "mcp_servers": {
-    "revit": {
-      "command": "/mnt/c/Users/<you>/AppData/Local/Rirychh/RevitMCP/node/node.exe",
-      "args": ["C:\\Users\\<you>\\AppData\\Local\\Rirychh\\RevitMCP\\server\\dist\\index.js"],
-      "mode": "optional"
-    }
-  }
-}
+```bat
+muse mcp add revit --user -- "C:\Users\<you>\AppData\Local\Rirychh\RevitMCP\node\node.exe" "C:\Users\<you>\AppData\Local\Rirychh\RevitMCP\server\dist\index.js"
 ```
 
-上面是舊寫法（`mcp_servers`＋`mode`），Muse Code 仍接受；新寫法是 `mcpServers`（搭配 `type`／`required`）。同一檔案不能混用兩種，`schema_version: 1` 必填。
+會寫進 `%USERPROFILE%\.config\muse\settings.json`（`schema_version: 1`、`mcpServers.revit`、`type: "stdio"`）。`muse mcp list --user` 檢查；進 muse 後打 `/mcp` 看連線。不要在本身是 git repo 的資料夾（例如整個使用者資料夾被 git 管理時）啟動 muse，暫存資料夾落在 repo 裡會啟動失敗。
 
 ChatGPT 網頁版／桌面版、Grok Bot 桌面版、Muse App 的 MCP 都在雲端執行，連不到本機 stdio server。不建議用 ngrok 等通道把 Revit 暴露到網路上。
 
