@@ -71,7 +71,15 @@ function Set-ClaudeEntry([string]$cfgPath, $entry) {
 }
 
 function Get-InstalledRevit {
-    $Versions | Where-Object { Test-Path "C:\Program Files\Autodesk\Revit $_\Revit.exe" }
+    # 測試模式：<TestRoot>\Revit <版本>\Revit.exe 當作已安裝
+    if ($TestRoot) { return $Versions | Where-Object { Test-Path (Join-Path $TestRoot "Revit $_\Revit.exe") } }
+    $Versions | Where-Object { Test-Path (Join-Path $env:ProgramFiles "Autodesk\Revit $_\Revit.exe") }
+}
+
+# 從網路下載的 zip 解開後，每個檔案都帶「來自網際網路」標記（Zone.Identifier）。
+# Revit 2022–2024（.NET Framework）會拒絕載入帶這個標記的 DLL，node.exe 也可能被 SmartScreen 擋，所以一律解除。
+function Unblock-Tree([string]$path) {
+    if (Test-Path $path) { Get-ChildItem $path -Recurse -File -ErrorAction SilentlyContinue | Unblock-File -ErrorAction SilentlyContinue }
 }
 
 function Assert-RevitClosed {
@@ -98,6 +106,7 @@ try {
             $dllDir = Join-Path $addinRoot "RevitMcpAddin"
             New-Item -ItemType Directory -Force $dllDir | Out-Null
             Copy-Item $src (Join-Path $dllDir "RevitMcpAddin.dll") -Force
+            Unblock-Tree $dllDir
             $manifest = @"
 <?xml version="1.0" encoding="utf-8"?>
 <RevitAddIns>
@@ -132,6 +141,7 @@ try {
         if ($rc -ge 8) { throw "複製 MCP server 失敗（robocopy $rc）。若 Claude Desktop 開著，請先完全關閉（含系統匣圖示）後重試。" }
         Copy-Item (Join-Path $Payload "node\node.exe") (Join-Path $nodeDir "node.exe") -Force
         Copy-Item (Join-Path $Payload "version.txt") (Join-Path $InstallDir "version.txt") -Force -ErrorAction SilentlyContinue
+        Unblock-Tree $InstallDir
         Report "STEP4|server"
 
         # STEP5 Claude Desktop 設定

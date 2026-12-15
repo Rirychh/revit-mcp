@@ -11,10 +11,12 @@
 
 【安裝】
 1. 把整個 zip 解壓縮到任何資料夾（不要直接在 zip 裡面點）。
+   zip 是從網路或 Email 下載的：解壓縮前先在 zip 上按右鍵 →「內容」→ 勾「解除封鎖」→「確定」。
 2. 雙擊「_雙擊我_RevitMCP安裝.hta」。
+   若跳出藍色的「Windows 已保護您的電腦」：按「其他資訊」→「仍要執行」。
 3. 按「安裝」。完成後：
-   - 重新開啟 Revit；
-   - 完全關閉 Claude Desktop（右下角系統匣圖示也要結束）再重新開啟。
+   - 完全關閉 Claude Desktop（右下角系統匣圖示按右鍵 →「結束」）再重新開啟；
+   - 開啟 Revit。第一次開會跳出「安全性 - 未簽署的增益集」，選「一律載入」（Always Load）。
 4. 在 Claude Desktop 對話中說「列出 Revit 裡的樓層」測試。
 
 【Revit 裡的對話面板：Claude／GPT／Gemini】
@@ -49,6 +51,8 @@ Codex CLI：編輯 %USERPROFILE%\.codex\config.toml，加入：
 ChatGPT 網頁版／桌面版只能接遠端伺服器，不能接這個本機版本。
 
 【常見問題】
+- 安裝完 Claude 說找不到 Revit：確認 Revit 已開啟、而且開啟時選了「一律載入」；Claude Desktop 要完全結束再開。
+- 開 Revit 時不小心選了「不要載入」：關閉 Revit 再開，會再問一次。
 - 「Revit 還開著」：請完全關閉 Revit（工作管理員裡也不能有 Revit.exe）。
 - 「找不到 Claude Desktop 的設定資料夾」：先安裝 Claude Desktop 並開過一次。
 - Revit 2022 有舊版裝在 ProgramData 時，安裝程式會把舊的停用；若提示需要系統管理員權限，
