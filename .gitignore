@@ -2,7 +2,7 @@
 bin/
 obj/
 dist/
-installer/out/
+**/installer/out/
 node_modules/
 *.user
 # secrets / local state
@@ -15,5 +15,6 @@ revoked.json
 # backups
 *.bak
 *.bak_*
-*.bak2*# eval 結果（本機產生，不進版控）
+*.bak2*
+# eval 結果（本機產生，不進版控）
 server/eval/results/

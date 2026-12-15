@@ -11,7 +11,7 @@
 param([switch]$SkipBuild)
 $ErrorActionPreference = "Stop"
 $root   = $PSScriptRoot
-$tsRepo = Join-Path (Split-Path $root) "revit-mcp"
+$tsRepo = Join-Path (Split-Path $root) "server"   # 同一個 repo 的 server 資料夾
 $out    = Join-Path $root "installer\out"
 $stage  = Join-Path $out "RevitMCP安裝包"
 $ver    = ([xml](Get-Content (Join-Path $root "RevitMcpAddin.csproj") -Raw)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
