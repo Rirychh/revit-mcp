@@ -15,6 +15,10 @@ import { readFileSync, existsSync } from "node:fs";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 
+// 一律用完整模式比對：本機 rules.json 若設了 "mode": "meta"，tools/list 只剩十來支，會誤判對不上。
+// 環境變數優先於 rules.json，所以明確帶 REVIT_MCP_MODE=full。
+const fullEnv = { ...process.env, REVIT_MCP_MODE: "full" };
+
 const MANIFEST = "tools-manifest.json";
 
 // ── manifest：不存在／壞掉都要大聲說，不要當成「0 筆」靜默通過 ──────────────
@@ -37,8 +41,8 @@ if (!Array.isArray(manifest.tools) || manifest.tools.length === 0) {
 // ── 啟動 server 問 tools/list ────────────────────────────────────────────────
 const useSrc = process.argv[2] === "src";
 const transport = useSrc
-  ? new StdioClientTransport({ command: "npx", args: ["tsx", "src/index.ts"] })
-  : new StdioClientTransport({ command: process.execPath, args: ["dist/index.js"] });
+  ? new StdioClientTransport({ command: "npx", args: ["tsx", "src/index.ts"], env: fullEnv })
+  : new StdioClientTransport({ command: process.execPath, args: ["dist/index.js"], env: fullEnv });
 
 const client = new Client({ name: "verify-tools", version: "1" });
 await client.connect(transport);
@@ -49,7 +53,7 @@ const live = new Map(tools.map((t) => [t.name, t]));
 const declared = new Map(manifest.tools.map((t) => [t.name, t]));
 
 // 這幾支是 MCP 端的工具（多實例探測、計時標記與統計），刻意不對應任何 addin 路由，不在 manifest 內。
-const EXPECTED_EXTRA = new Set(["revit_list_instances", "revit_use_instance", "revit_timing_mark", "revit_timing_summary", "ask_grok"]);
+const EXPECTED_EXTRA = new Set(["revit_list_instances", "revit_use_instance", "revit_timing_mark", "revit_timing_summary", "revit_recent_activity", "ask_grok"]);
 
 const missing = [...declared.keys()].filter((n) => !live.has(n));
 const extra = [...live.keys()].filter((n) => !declared.has(n) && !EXPECTED_EXTRA.has(n));

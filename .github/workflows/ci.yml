@@ -44,3 +44,32 @@ jobs:
           dotnet-version: 10.0.x
       # Revit API 由 NuGet（Nice3point.Revit.Api.*）提供，不需要安裝 Revit
       - run: dotnet build addin/RevitMcpAddin.csproj -c Release -p:RevitVersion=${{ matrix.revit }}
+
+  installer:
+    name: 安裝包（打包＋模擬安裝）
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci
+        working-directory: server
+      # build-release：編譯 add-in 2022–2027、server，組裝 payload（含 node.exe）並打包 zip
+      - run: powershell -NoProfile -ExecutionPolicy Bypass -File addin/build-release.ps1
+      # 解開 zip、模擬網路下載標記、用 -TestRoot 安裝 → 啟動 server → 移除
+      - run: |
+          $zip = Get-ChildItem addin/installer/out -Filter *.zip | Select-Object -First 1
+          powershell -NoProfile -ExecutionPolicy Bypass -File addin/installer/test_install.ps1 -Zip $zip.FullName
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+        shell: pwsh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RevitMCP-installer
+          path: addin/installer/out/*.zip
+          if-no-files-found: error

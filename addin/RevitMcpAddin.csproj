@@ -65,9 +65,9 @@
     <Compile Remove="share-package\**;installer\**;license-tool\**;Licensing\**;bin\**;obj\**" />
   </ItemGroup>
 
-  <!-- 把同一份 manifest 同步到 TS MCP server repo 根目錄 -->
+  <!-- 把同一份 manifest 同步到 server 資料夾（兩份必須相同，CI 會比對） -->
   <PropertyGroup>
-    <RevitMcpTsRepo Condition="'$(RevitMcpTsRepo)' == ''">$(MSBuildProjectDirectory)\..\revit-mcp\</RevitMcpTsRepo>
+    <RevitMcpTsRepo Condition="'$(RevitMcpTsRepo)' == ''">$(MSBuildProjectDirectory)\..\server\</RevitMcpTsRepo>
   </PropertyGroup>
   <Target Name="SyncToolsManifestToTsRepo" AfterTargets="Build"
           Condition="Exists('$(RevitMcpTsRepo)package.json')">

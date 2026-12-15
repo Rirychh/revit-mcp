@@ -344,6 +344,14 @@ Claude Desktop ──stdio──▶ server/ (Node.js MCP server) ──HTTP 127.
 - 相同的修改請求還在排隊或執行時，再送一次會被擋下。
 - 增益集自己開的交易不會跳出 Revit 的警告或錯誤對話框：警告略過，錯誤整筆回復並把 Revit 的說明回給 AI。
 
+## 多個 AI 同時操作（活動紀錄）
+
+Claude、Grok（Grok Build）與 Revit 內的對話面板可以同時接同一個 Revit。add-in 會在記憶體裡記最近 300 筆工具呼叫（時間、呼叫端、工具、成敗、參數摘要），任何一邊都能用 `revit_recent_activity` 查：
+
+- `writes_only=true` 只看會改模型的呼叫；`since_id` 只看上次查到的 `latestId` 之後的新紀錄。
+- 呼叫端名稱取自 MCP client 自報的名稱（例如 `claude-ai`、`grok`）；想自訂可在 MCP 設定加環境變數 `REVIT_MCP_CLIENT`（例如「Rita 的 Grok」）。面板的呼叫標為「Revit 面板」。
+- 同時下指令時 Revit 會依序排隊執行；同一個元件仍建議一次只讓一邊修改。紀錄不落地，Revit 關掉就清空（要追查閃退請看下一節的日誌）。
+
 ## Claude 叫 Grok 幫忙（ask_grok）
 
 設好 xAI API 金鑰後，MCP server 會多一支 `ask_grok`：Claude 可以把問題或子任務（第二意見、查核、改寫、分工）交給 Grok，拿回 Grok 的回答。
@@ -374,6 +382,8 @@ Claude Desktop ──stdio──▶ server/ (Node.js MCP server) ──HTTP 127.
 | Claude Desktop | 安裝精靈自動寫入 `claude_desktop_config.json` |
 | Gemini CLI | `%USERPROFILE%\.gemini\settings.json` 的 `mcpServers` |
 | Codex CLI（GPT） | `%USERPROFILE%\.codex\config.toml` 的 `[mcp_servers.revit]` |
+| Grok Build（xAI `grok`） | `grok mcp add`，或 `%USERPROFILE%\.grok\config.toml` 的 `[mcp_servers.revit]` |
+| Muse Code（Meta `muse`） | `~/.config/muse/settings.json`（範例以 WSL2 為例） |
 
 Gemini CLI：
 
@@ -398,7 +408,32 @@ args = ['C:\Users\<you>\AppData\Local\Rirychh\RevitMCP\server\dist\index.js']
 tool_timeout_sec = 600
 ```
 
-ChatGPT 網頁版／桌面版只能連遠端 MCP server，不能連這個本機 stdio server。
+Grok Build：
+
+```bat
+grok mcp add revit -- "C:\Users\<you>\AppData\Local\Rirychh\RevitMCP\node\node.exe" "C:\Users\<you>\AppData\Local\Rirychh\RevitMCP\server\dist\index.js"
+```
+
+或寫進 `%USERPROFILE%\.grok\config.toml` 的 `[mcp_servers.revit]`（`command`／`args`，工具逾時預設 6000 秒不用改）。`grok mcp doctor revit` 可檢查連線。Grok Build 也會讀 `~/.claude.json` 與專案 `.mcp.json`，Claude Code 已設好 revit 時可能重複。
+
+Muse Code（沒有 `mcp add` 指令，直接改設定檔；以 WSL2 為例，`command` 用 `/mnt/c/...` 啟動 Windows 版 node.exe，才連得到 Windows 上的 Revit）：
+
+```json
+{
+  "schema_version": 1,
+  "mcp_servers": {
+    "revit": {
+      "command": "/mnt/c/Users/<you>/AppData/Local/Rirychh/RevitMCP/node/node.exe",
+      "args": ["C:\\Users\\<you>\\AppData\\Local\\Rirychh\\RevitMCP\\server\\dist\\index.js"],
+      "mode": "optional"
+    }
+  }
+}
+```
+
+上面是舊寫法（`mcp_servers`＋`mode`），Muse Code 仍接受；新寫法是 `mcpServers`（搭配 `type`／`required`）。同一檔案不能混用兩種，`schema_version: 1` 必填。
+
+ChatGPT 網頁版／桌面版、Grok Bot 桌面版、Muse App 的 MCP 都在雲端執行，連不到本機 stdio server。不建議用 ngrok 等通道把 Revit 暴露到網路上。
 
 ## 編譯
 
