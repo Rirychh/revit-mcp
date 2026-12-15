@@ -40,6 +40,7 @@ import { registerDocTools }      from "./tools/docs.js";
 import { installTargetGuard }    from "./services/targetGuard.js";
 import { installCompactTools }   from "./services/compactTools.js";
 import { installMetaMode }      from "./services/metaMode.js";
+import { installTiming, registerTimingTools } from "./services/timing.js";
 import { installDisabledTools } from "./services/disabledTools.js";
 import { registerViewSettingsTools } from "./tools/viewSettings.js";
 import { registerQcTools }       from "./tools/qc.js";
@@ -76,6 +77,8 @@ const server = new McpServer(
 installTargetGuard(server);
 // 在 targetGuard 外層：先整理描述（Args 搬進參數說明、加相近工具），再交給 targetGuard
 installCompactTools(server);
+// 計時記錄（REVIT_MCP_TIMING=on 或 rules.json "timing": true）：每次工具呼叫寫一列 CSV
+installTiming(server);
 
 // 最外層：拿掉 rules.json 的 disabledTools 列出的工具
 installDisabledTools(server);
@@ -107,6 +110,9 @@ registerTypesAreasTools(server);
 
 // 精簡模式（REVIT_MCP_MODE=meta）：收起大部分工具，改用 revit_find_tools／revit_call_tool
 installMetaMode(server);
+
+// 計時標記與統計：放在精簡模式之後，兩種模式都直接列出
+registerTimingTools(server);
 
 async function main(): Promise<void> {
   const transport = new StdioServerTransport();
