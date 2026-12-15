@@ -11,13 +11,16 @@
  * 退出碼 0 = 完全對得上。非 0 = 有差異或讀不到 manifest。
  * 這支只做 tools/list，不會呼叫任何 Revit 路由，所以 Revit 沒開也能跑。
  */
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync, existsSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 
 // 一律用完整模式比對：本機 rules.json 若設了 "mode": "meta"，tools/list 只剩十來支，會誤判對不上。
-// 環境變數優先於 rules.json，所以明確帶 REVIT_MCP_MODE=full。
-const fullEnv = { ...process.env, REVIT_MCP_MODE: "full" };
+// 環境變數優先於 rules.json，所以明確帶 REVIT_MCP_MODE=full；
+// LOCALAPPDATA 指到空的暫存資料夾，這台電腦 rules.json 的 disabledTools 也不會影響比對。
+const fullEnv = { ...process.env, REVIT_MCP_MODE: "full", LOCALAPPDATA: mkdtempSync(join(tmpdir(), "revit-mcp-verify-")) };
 
 const MANIFEST = "tools-manifest.json";
 

@@ -25,7 +25,9 @@ const INSTANCES = [
   { port: BASE + 1, pid: 9002, activeDocument: "Bridge.rvt", documents: ["Bridge.rvt"] },
 ];
 
-const tokenDir = path.join(process.env.LOCALAPPDATA ?? path.join(os.homedir(), "AppData", "Local"), "revit-mcp");
+// 用暫存的 LOCALAPPDATA：不讀到這台電腦自己的 rules.json（例如 mode=meta、disabledTools），也不碰真的 token 檔。
+const localAppData = fs.mkdtempSync(path.join(os.tmpdir(), "revit-mcp-tg-"));
+const tokenDir = path.join(localAppData, "revit-mcp");
 const tokenFile = (port) => path.join(tokenDir, `port-${port}.token`);
 
 /** 收到的 POST：{ port, path, body } */
@@ -98,6 +100,8 @@ const transport = new StdioClientTransport({
   cwd: import.meta.dirname,
   env: {
     ...process.env,
+    LOCALAPPDATA: localAppData,
+    REVIT_MCP_MODE: "full",
     REVIT_PORT_RANGE_START: String(BASE),
     REVIT_PORT_RANGE_COUNT: String(INSTANCES.length),
     REVIT_PORT: "",
