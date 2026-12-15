@@ -5,13 +5,26 @@
     "full": {
       "maxTotal": 118000,
       "maxPerTool": 2600,
-      "reason": "本機發布版 241 支工具（2026-12-15 量測 112,378）＋5% 餘裕；最大單支 revit_build_family 2,495"
+      "reason": "本機發布版 241 支工具（2026-12-15 量測 112,378）＋5% 餘裕；最大單支 revit_build_family 2,495",
+      "baseline": {
+        "count": 241,
+        "total": 112378,
+        "toolTokens": 111442,
+        "instrTokens": 936
+      }
     },
     "meta": {
       "maxTotal": 4600,
       "maxPerTool": 800,
       "maxCount": 14,
-      "reason": "精簡模式 12 支（量測 4,343）＋5% 餘裕"
+      "reason": "精簡模式 12 支（量測 4,343）＋5% 餘裕",
+      "baseline": {
+        "count": 12,
+        "total": 4343,
+        "toolTokens": 3407,
+        "instrTokens": 936
+      }
     }
-  }
+  },
+  "measuredAt": "2026-12-15"
 }
