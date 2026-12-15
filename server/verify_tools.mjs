@@ -53,7 +53,7 @@ const live = new Map(tools.map((t) => [t.name, t]));
 const declared = new Map(manifest.tools.map((t) => [t.name, t]));
 
 // 這幾支是 MCP 端的工具（多實例探測、計時標記與統計），刻意不對應任何 addin 路由，不在 manifest 內。
-const EXPECTED_EXTRA = new Set(["revit_list_instances", "revit_use_instance", "revit_timing_mark", "revit_timing_summary", "revit_recent_activity"]);
+const EXPECTED_EXTRA = new Set(["revit_list_instances", "revit_use_instance", "revit_timing_mark", "revit_timing_summary", "revit_recent_activity", "ask_grok"]);
 
 const missing = [...declared.keys()].filter((n) => !live.has(n));
 const extra = [...live.keys()].filter((n) => !declared.has(n) && !EXPECTED_EXTRA.has(n));

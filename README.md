@@ -352,6 +352,14 @@ Claude、Grok（Grok Build）與 Revit 內的對話面板可以同時接同一�
 - 呼叫端名稱取自 MCP client 自報的名稱（例如 `claude-ai`、`grok`）；想自訂可在 MCP 設定加環境變數 `REVIT_MCP_CLIENT`（例如「Rita 的 Grok」）。面板的呼叫標為「Revit 面板」。
 - 同時下指令時 Revit 會依序排隊執行；同一個元件仍建議一次只讓一邊修改。紀錄不落地，Revit 關掉就清空（要追查閃退請看下一節的日誌）。
 
+## Claude 叫 Grok 幫忙（ask_grok）
+
+設好 xAI API 金鑰後，MCP server 會多一支 `ask_grok`：Claude 可以把問題或子任務（第二意見、查核、改寫、分工）交給 Grok，拿回 Grok 的回答。
+
+- 金鑰放在 `%LOCALAPPDATA%\revit-mcp\xai-key.txt`（一行），或在 MCP 設定加環境變數 `XAI_API_KEY`。沒有金鑰就不列出這支工具。
+- 模型預設 `grok-4.5`，可用 `GROK_MODEL` 改，或呼叫時帶 `model`。
+- 只送 Claude 寫進 `prompt`／`context` 的文字到 xAI；Grok 不會直接操作 Revit。要 Grok 自己動模型，請讓 Grok Build 接 Revit MCP（見上方外部 MCP 客戶端）。
+
 ## 閃退追查日誌
 
 增益集把每次在 Revit 主執行緒執行的工具記在 `%LOCALAPPDATA%\revit-mcp\journal\calls-{pid}.log`：開始前先寫一行 `START`（工具名稱、路徑、參數前 300 字）並立刻寫入磁碟，結束後寫 `END`（耗時、成功或錯誤），Revit 正常關閉時寫 `SHUTDOWN`。
