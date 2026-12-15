@@ -152,7 +152,7 @@ namespace RevitMcpAddin.Handlers
 #if REVIT2024_OR_GREATER || NET8_0_OR_GREATER
         private static long IdVal(ElementId id) => id.Value; private static ElementId Eid(long v) => new ElementId(v);
 #else
-        private static long IdVal(ElementId id) => id.IntegerValue; private static ElementId Eid(long v) => new ElementId((int)v);
+        private static long IdVal(ElementId id) => id.Value; private static ElementId Eid(long v) => ElementIdCompat.NewId(v);
 #endif
         private static double[] P(XYZ p) => new[] { Math.Round(p.X * MM, 1), Math.Round(p.Y * MM, 1) };
         private static XYZ X(JToken t, double z) => new XYZ((double)t[0]! / MM, (double)t[1]! / MM, z);
