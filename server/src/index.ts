@@ -55,6 +55,7 @@ import { registerViewAnnotTools } from "./tools/viewAnnot.js";
 import { registerProjectTools }  from "./tools/project.js";
 import { registerStairsSweepTools } from "./tools/stairsSweep.js";
 import { registerTypesAreasTools } from "./tools/typesAreas.js";
+import { registerAskGrokTools } from "./tools/askGrok.js";
 
 const INSTRUCTIONS = [
   "操作開著的 Autodesk Revit 模型。",
@@ -113,6 +114,8 @@ installMetaMode(server);
 
 // 計時標記與統計：放在精簡模式之後，兩種模式都直接列出
 registerTimingTools(server);
+// Claude 叫 Grok 幫忙：有 xAI 金鑰才列出，兩種模式都直接列出
+registerAskGrokTools(server);
 
 async function main(): Promise<void> {
   const transport = new StdioServerTransport();

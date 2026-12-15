@@ -344,6 +344,14 @@ Claude Desktop ──stdio──▶ server/ (Node.js MCP server) ──HTTP 127.
 - 相同的修改請求還在排隊或執行時，再送一次會被擋下。
 - 增益集自己開的交易不會跳出 Revit 的警告或錯誤對話框：警告略過，錯誤整筆回復並把 Revit 的說明回給 AI。
 
+## Claude 叫 Grok 幫忙（ask_grok）
+
+設好 xAI API 金鑰後，MCP server 會多一支 `ask_grok`：Claude 可以把問題或子任務（第二意見、查核、改寫、分工）交給 Grok，拿回 Grok 的回答。
+
+- 金鑰放在 `%LOCALAPPDATA%\revit-mcp\xai-key.txt`（一行），或在 MCP 設定加環境變數 `XAI_API_KEY`。沒有金鑰就不列出這支工具。
+- 模型預設 `grok-4.5`，可用 `GROK_MODEL` 改，或呼叫時帶 `model`。
+- 只送 Claude 寫進 `prompt`／`context` 的文字到 xAI；Grok 不會直接操作 Revit。要 Grok 自己動模型，請讓 Grok Build 接 Revit MCP（見上方外部 MCP 客戶端）。
+
 ## 閃退追查日誌
 
 增益集把每次在 Revit 主執行緒執行的工具記在 `%LOCALAPPDATA%\revit-mcp\journal\calls-{pid}.log`：開始前先寫一行 `START`（工具名稱、路徑、參數前 300 字）並立刻寫入磁碟，結束後寫 `END`（耗時、成功或錯誤），Revit 正常關閉時寫 `SHUTDOWN`。

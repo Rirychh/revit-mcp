@@ -48,6 +48,12 @@ Codex CLI：編輯 %USERPROFILE%\.codex\config.toml，加入：
 設定完重開 Gemini CLI／Codex，說「列出 Revit 裡的樓層」測試。
 ChatGPT 網頁版／桌面版只能接遠端伺服器，不能接這個本機版本。
 
+【讓 Claude 叫 Grok 幫忙】
+1. 到 console.x.ai 申請 xAI API 金鑰。
+2. 在 %LOCALAPPDATA%\revit-mcp\ 資料夾新增 xai-key.txt，內容只放金鑰一行。
+3. 完全結束並重開 Claude Desktop。之後跟 Claude 說「問 Grok ……」即可。
+Claude 只會把它寫給 Grok 的文字送到 xAI，Grok 不會直接改 Revit。公司機密資料請不要叫它送出去。
+
 【常見問題】
 - 「Revit 還開著」：請完全關閉 Revit（工作管理員裡也不能有 Revit.exe）。
 - 「找不到 Claude Desktop 的設定資料夾」：先安裝 Claude Desktop 並開過一次。
