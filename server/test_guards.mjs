@@ -37,7 +37,10 @@ const srv = http.createServer((req, res) => {
     if (url === "/ping") return send(200, { success: true, data: { server: "revit-mcp-addin", port: PORT, pid: 1 } });
     if (url === "/info") return send(200, { success: true, data: {
       server: "revit-mcp-addin", port: PORT, pid: 1, revitVersion: "2024", revitBuild: "x", username: "t",
-      activeDocument: "Tower.rvt", activeDocumentPath: "C:\\Tower.rvt", activeView: "1F", documents: ["C:\\Tower.rvt"] } });
+      activeDocument: "Tower.rvt", activeDocumentPath: "C:\\Tower.rvt", activeView: "1F", documents: ["C:\\Tower.rvt"],
+      lastCrash: { kind: "midCall", when: "2026-12-15 09:00:00", pid: 42,
+                   lastCall: "2026-12-15 08:59:58.120 START #7 http revit_export_views POST /export/views body(20)={}",
+                   report: "C:\\journal\\crash-20261215-090000-pid42.txt" } } });
     const body = raw ? JSON.parse(raw) : {};
     received.push({ method: req.method, url, body, timeout: req.headers["x-revit-mcp-timeout-ms"] });
     if (url === "/preflight") {
@@ -76,6 +79,9 @@ let last = received.at(-1);
 check("沒帶 apply：改打 /preflight，沒有打原路由", last?.url === "/preflight" && last.body.path === "/levels" && last.body.body.apply === false && !received.some((x) => x.url === "/levels"), JSON.stringify(last));
 check("沒帶 apply：回應是預檢", textOf(r).includes("預檢") && textOf(r).includes("apply=true"), textOf(r).slice(0, 200));
 check("帶逾時 header，且比 server 逾時短", Number(last?.timeout) === 17000, String(last?.timeout));
+
+r = await c.callTool({ name: "revit_list_instances", arguments: {} });
+check("list_instances 顯示上次閃退時正在跑的工具", textOf(r).includes("非正常結束") && textOf(r).includes("revit_export_views"), textOf(r).slice(0, 400));
 
 r = await c.callTool({ name: "revit_modify_element", arguments: { elementId: 7, parameters: { 備註: "a" }, apply: true } });
 last = received.at(-1);

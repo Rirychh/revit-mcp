@@ -344,6 +344,17 @@ Claude Desktop ──stdio──▶ server/ (Node.js MCP server) ──HTTP 127.
 - 相同的修改請求還在排隊或執行時，再送一次會被擋下。
 - 增益集自己開的交易不會跳出 Revit 的警告或錯誤對話框：警告略過，錯誤整筆回復並把 Revit 的說明回給 AI。
 
+## 閃退追查日誌
+
+增益集把每次在 Revit 主執行緒執行的工具記在 `%LOCALAPPDATA%\revit-mcp\journal\calls-{pid}.log`：開始前先寫一行 `START`（工具名稱、路徑、參數前 300 字）並立刻寫入磁碟，結束後寫 `END`（耗時、成功或錯誤），Revit 正常關閉時寫 `SHUTDOWN`。
+
+下次開 Revit 時，增益集會檢查上一次是否非正常結束，有的話另存 `crash-{時間}-pid{pid}.txt`（最後 30 行），並在 `revit_list_instances`、`revit_instance_info` 回報：
+
+- `kind=midCall`：停在某個工具的 `START`，這個工具是頭號嫌疑。
+- `kind=idle`：當時沒有工具在執行，比較像 Revit 本身或其他外掛的問題（例如 `libcef.dll`）。
+
+日誌只存在本機，超過 14 天自動刪除；多實例探索用的 `/info` 不記。
+
 ## 支援的 AI
 
 **Revit 內的對話面板**：上方「AI」選單切換 Claude／GPT／Gemini，各家 API 金鑰分開存在 Windows 認證管理員。「模型」欄可改模型 ID（預設 `claude-sonnet-5`、`gpt-5`、`gemini-2.5-pro`）。三家共用同一份 `tools-manifest.json`；Gemini 不支援的 JSON Schema 關鍵字會自動轉換。

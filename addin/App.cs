@@ -51,6 +51,7 @@ namespace RevitMcpAddin
 
             try
             {
+                CallJournal.Init(uiApp.Application.VersionNumber);   // 先檢查上次是否閃退，再開本次日誌
                 _executor = new RevitApiExecutor();          // 主緒建立 ExternalEvent
                 if (_panel != null) { _panel.Executor = _executor; _panel.UiApp = uiApp; }
 
@@ -67,6 +68,7 @@ namespace RevitMcpAddin
         public Result OnShutdown(UIControlledApplication application)
         {
             _server?.Stop();
+            CallJournal.Shutdown();
             return Result.Succeeded;
         }
     }

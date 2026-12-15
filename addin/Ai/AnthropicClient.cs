@@ -93,7 +93,7 @@ namespace RevitMcpAddin.Ai
                         string result;
                         try
                         {
-                            result = _executor.Execute(app => RevitTools.Execute(app, name, input));
+                            result = _executor.Execute(app => RevitTools.Execute(app, name, input), source: "panel", label: name, body: input.ToString(Newtonsoft.Json.Formatting.None));
                         }
                         catch (Exception ex)
                         {

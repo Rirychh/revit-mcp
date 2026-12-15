@@ -114,6 +114,9 @@ namespace RevitMcpAddin.Handlers
 
         private static string? ToolFor(string method, string path) => Find(method, path)?.Name;
 
+        /// <summary>依 method＋path 查工具名稱（給呼叫日誌用）；查不到回 null。</summary>
+        public static string? ToolName(string method, string path) => ToolFor(method, path);
+
         /// <summary>
         /// 這個請求會不會改模型：用來決定要不要做「相同請求尚未結束就不重複排入」的保護。
         /// 唯讀工具（包含用 POST 帶查詢條件的）可以同時送好幾個一樣的，不該被擋。
