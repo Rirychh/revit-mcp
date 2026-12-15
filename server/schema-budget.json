@@ -14,10 +14,10 @@
       }
     },
     "meta": {
-      "maxTotal": 3600,
+      "maxTotal": 3900,
       "maxPerTool": 800,
-      "maxCount": 12,
-      "reason": "精簡模式目標：常駐工具保持在 Forma 等級（數千 tokens 內）。2026-12-14 加計時兩支（revit_timing_mark／summary 兩種模式都直接列出）後約 3.35k，上限由 3000 調為 3600",
+      "maxCount": 13,
+      "reason": "精簡模式目標：常駐工具保持在 Forma 等級（數千 tokens 內）。2026-12-14 加計時兩支（revit_timing_mark／summary 兩種模式都直接列出）後約 3.35k，上限由 3000 調為 3600。2026-12-15 加活動紀錄 revit_recent_activity（兩種模式都直接列出，讓 Claude／Grok 互看對方的修改）後約 3.6k，上限調為 3900、工具數 13",
       "baseline": {
         "count": 12,
         "total": 3345,

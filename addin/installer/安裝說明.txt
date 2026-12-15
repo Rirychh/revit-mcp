@@ -48,6 +48,10 @@ Codex CLI：編輯 %USERPROFILE%\.codex\config.toml，加入：
 設定完重開 Gemini CLI／Codex，說「列出 Revit 裡的樓層」測試。
 ChatGPT 網頁版／桌面版只能接遠端伺服器，不能接這個本機版本。
 
+【Claude 和 Grok 同時用】
+兩邊可以同時接同一個 Revit，會依序排隊執行。要知道對方剛改了什麼，跟 AI 說「看一下最近誰改了 Revit」
+（工具 revit_recent_activity）。紀錄只保留到 Revit 關閉。
+
 【常見問題】
 - 「Revit 還開著」：請完全關閉 Revit（工作管理員裡也不能有 Revit.exe）。
 - 「找不到 Claude Desktop 的設定資料夾」：先安裝 Claude Desktop 並開過一次。

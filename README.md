@@ -344,6 +344,14 @@ Claude Desktop ──stdio──▶ server/ (Node.js MCP server) ──HTTP 127.
 - 相同的修改請求還在排隊或執行時，再送一次會被擋下。
 - 增益集自己開的交易不會跳出 Revit 的警告或錯誤對話框：警告略過，錯誤整筆回復並把 Revit 的說明回給 AI。
 
+## 多個 AI 同時操作（活動紀錄）
+
+Claude、Grok（Grok Build）與 Revit 內的對話面板可以同時接同一個 Revit。add-in 會在記憶體裡記最近 300 筆工具呼叫（時間、呼叫端、工具、成敗、參數摘要），任何一邊都能用 `revit_recent_activity` 查：
+
+- `writes_only=true` 只看會改模型的呼叫；`since_id` 只看上次查到的 `latestId` 之後的新紀錄。
+- 呼叫端名稱取自 MCP client 自報的名稱（例如 `claude-ai`、`grok`）；想自訂可在 MCP 設定加環境變數 `REVIT_MCP_CLIENT`（例如「Rita 的 Grok」）。面板的呼叫標為「Revit 面板」。
+- 同時下指令時 Revit 會依序排隊執行；同一個元件仍建議一次只讓一邊修改。紀錄不落地，Revit 關掉就清空（要追查閃退請看下一節的日誌）。
+
 ## 閃退追查日誌
 
 增益集把每次在 Revit 主執行緒執行的工具記在 `%LOCALAPPDATA%\revit-mcp\journal\calls-{pid}.log`：開始前先寫一行 `START`（工具名稱、路徑、參數前 300 字）並立刻寫入磁碟，結束後寫 `END`（耗時、成功或錯誤），Revit 正常關閉時寫 `SHUTDOWN`。

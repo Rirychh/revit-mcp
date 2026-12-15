@@ -28,6 +28,12 @@
       "route": "/ping",
       "handledIn": "RevitHttpServer.HandleRequest, before Route() is reached",
       "note": "Liveness probe answered on the listener thread so it still responds when the Revit main thread is blocked by a modal dialog. Deliberately NOT a tool and deliberately not in tools[] — it is not an arm of Route(), so it cannot drift from this manifest."
+    },
+    {
+      "method": "GET",
+      "route": "/activity",
+      "handledIn": "RevitHttpServer.HandleRequest, before Route() is reached",
+      "note": "Recent tool-call log (in memory, last 300) so several AI clients on the same Revit can see each other's changes. Query: limit, writesOnly, sinceId. The MCP server exposes it as revit_recent_activity (server-only tool, like the timing tools). Not an arm of Route()."
     }
   ],
   "tools": [
