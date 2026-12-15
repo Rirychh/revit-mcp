@@ -1,4 +1,4 @@
-// Revit MCP — © 2026 Rita (Rirychh)
+﻿// Revit MCP — © 2026 Rita (Rirychh)
 // https://github.com/Rirychh/revit-mcp
 // SPDX-License-Identifier: MIT
 
@@ -116,6 +116,17 @@ namespace RevitMcpAddin.Handlers
 
         /// <summary>依 method＋path 查工具名稱（給呼叫日誌用）；查不到回 null。</summary>
         public static string? ToolName(string method, string path) => ToolFor(method, path);
+
+        /// <summary>依工具名稱判斷會不會改模型（給活動紀錄用）；manifest 查不到當成會改。</summary>
+        public static bool IsWriteTool(string name)
+        {
+            try
+            {
+                var t = Index().FirstOrDefault(r => r.Name == name);
+                return t == null || !t.ReadOnly;
+            }
+            catch { return true; }
+        }
 
         /// <summary>
         /// 這個請求會不會改模型：用來決定要不要做「相同請求尚未結束就不重複排入」的保護。

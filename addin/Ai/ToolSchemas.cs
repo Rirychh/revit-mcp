@@ -183,8 +183,19 @@ namespace RevitMcpAddin.Ai
         /// <summary>在 Revit 主緒執行工具，例外轉成結構化錯誤字串。</summary>
         internal static string Run(RevitApiExecutor executor, string name, JObject input)
         {
-            try { return executor.Execute(app => RevitTools.Execute(app, name, input), source: "panel", label: name, body: input.ToString(Newtonsoft.Json.Formatting.None)); }
-            catch (Exception ex) { return JsonConvert.SerializeObject(new { success = false, error = ex.Message }); }
+            var args = input.ToString(Newtonsoft.Json.Formatting.None);
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            try
+            {
+                var json = executor.Execute(app => RevitTools.Execute(app, name, input), source: "panel", label: name, body: args);
+                ActivityLog.Record("Revit 面板", name, Handlers.RouteGuards.IsWriteTool(name), args, json, sw.ElapsedMilliseconds);
+                return json;
+            }
+            catch (Exception ex)
+            {
+                ActivityLog.RecordError("Revit 面板", name, Handlers.RouteGuards.IsWriteTool(name), args, ex, sw.ElapsedMilliseconds);
+                return JsonConvert.SerializeObject(new { success = false, error = ex.Message });
+            }
         }
     }
 }

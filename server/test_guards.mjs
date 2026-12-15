@@ -42,7 +42,10 @@ const srv = http.createServer((req, res) => {
                    lastCall: "2026-12-15 08:59:58.120 START #7 http revit_export_views POST /export/views body(20)={}",
                    report: "C:\\journal\\crash-20261215-090000-pid42.txt" } } });
     const body = raw ? JSON.parse(raw) : {};
-    received.push({ method: req.method, url, body, timeout: req.headers["x-revit-mcp-timeout-ms"] });
+    received.push({ method: req.method, url, body, timeout: req.headers["x-revit-mcp-timeout-ms"],
+                    client: req.headers["x-revit-mcp-client"], query: new URLSearchParams(req.url.split("?")[1] ?? "") });
+    if (url === "/activity") return send(200, { success: true, data: { latestId: 9, count: 1, entries: [
+      { id: 9, time: "2026-12-15 17:00:00", client: "grok 0.9", tool: "revit_create_walls", write: true, ok: true, error: null, ms: 820, args: "{\"apply\":true}" } ] } });
     if (url === "/preflight") {
       if (oldAddin) return send(200, { success: false, error: "Unknown route: POST /preflight" });
       return send(200, { success: true, data: { preflight: true, applied: false, request: body.body, counts: {}, checks: ["樓層「1F」存在。"] } });
@@ -96,12 +99,17 @@ oldAddin = false;
 
 r = await c.callTool({ name: "revit_move_elements", arguments: { elementIds: [1], deltaMm: [100, 0, 0], apply: true } });
 check("add-in 的錯誤訊息原樣回給 AI", textOf(r).includes("可能仍在進行") && !textOf(r).includes("Revit API error 500"), textOf(r).slice(0, 200));
+r = await c.callTool({ name: "revit_recent_activity", arguments: { writes_only: true } });
+last = received.at(-1);
+check("活動紀錄：打 /activity 並帶篩選條件", last?.url === "/activity" && last.query.get("writesOnly") === "true" && last.query.get("limit") === "20", JSON.stringify({ url: last?.url, q: last?.query?.toString() }));
+check("活動紀錄：列出其他 AI 做的修改", textOf(r).includes("[grok 0.9]") && textOf(r).includes("revit_create_walls"), textOf(r).slice(0, 200));
+check("每個請求都帶呼叫端名稱 header", received.length > 0 && received.every((x) => decodeURIComponent(x.client ?? "") === "test 1"), JSON.stringify(received.map((x) => x.client)));
 await c.close();
 
 // ── 精簡模式：早期工具經 revit_call_tool 呼叫，預檢照常 ──
 c = await connect({ REVIT_MCP_MODE: "meta" });
 names = (await c.listTools()).tools.map((t) => t.name);
-check("REVIT_MCP_MODE=meta：只列少數工具＋查找工具", !names.includes("revit_create_levels") && names.includes("revit_find_tools") && names.length < 20, `count=${names.length}`);
+check("REVIT_MCP_MODE=meta：只列少數工具＋查找工具", !names.includes("revit_create_levels") && names.includes("revit_find_tools") && names.includes("revit_recent_activity") && names.length < 20, `count=${names.length}`);
 received.length = 0;
 r = await c.callTool({ name: "revit_call_tool", arguments: { name: "revit_create_levels", args: { levels: [{ name: "2F", elevationMm: 3600 }] } } });
 last = received.at(-1);
