@@ -18,6 +18,8 @@ namespace RevitMcpAddin.Handlers
     ///   "revisionCloudTextType": null,    雲形註記的預設文字類型；null 沿用 textType
     ///   "titleBlocks": { "圖框類型名": { "x":119, "y":42.5, "dy":9.8, "chars":18, "maxLines":3 } }
     ///                                     圖紙修訂說明寫入位置（mm，相對圖框插入點）
+    ///   "dimensionTypes": { "100": "類型名", "50": "類型名", "default": "類型名" }
+    ///                                     視圖比例對應的線性尺寸類型（視圖與同比例視圖都沒有既有尺寸時才用）
     /// }
     /// 檔案修改後下次呼叫即生效（依修改時間重讀）。
     /// </summary>
@@ -71,6 +73,7 @@ namespace RevitMcpAddin.Handlers
         public static JObject? TitleBlocks => Cfg["titleBlocks"] as JObject;
 
         public static string? TextType => Str("textType");
+        public static JObject? DimensionTypes => Cfg["dimensionTypes"] as JObject;
         public static string? RevisionCloudTextType => Str("revisionCloudTextType") ?? Str("textType");
     }
 }

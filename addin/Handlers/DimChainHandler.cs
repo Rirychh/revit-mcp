@@ -29,15 +29,6 @@ namespace RevitMcpAddin.Handlers
 
         private class RefPos { public Reference Ref = null!; public double Pos; public string Kind = ""; public long Owner; }
 
-        private DimensionType? FindDimType(string? name)
-        {
-            var all = new FilteredElementCollector(_doc).OfClass(typeof(DimensionType)).Cast<DimensionType>()
-                .Where(t => t.StyleType == DimensionStyleType.Linear).ToList();
-            if (string.IsNullOrWhiteSpace(name)) return null;
-            return all.FirstOrDefault(t => t.Name == name)
-                ?? all.FirstOrDefault(t => t.Name.IndexOf(name!, StringComparison.OrdinalIgnoreCase) >= 0)
-                ?? throw new ArgumentException("找不到線性尺寸類型「" + name + "」。可用：" + string.Join("、", all.Select(t => t.Name).Distinct().Take(40)));
-        }
 
         // POST /annotations/dimensions/wall-chains
         // { viewId, wallIds?, direction?:"horizontal"|"vertical"|"both", faces?:"both"|"exterior"|"interior",
@@ -52,7 +43,6 @@ namespace RevitMcpAddin.Handlers
             bool grids = (bool?)r["includeGrids"] ?? false;
             string side = ((string?)r["side"] ?? "auto").ToLowerInvariant();
             double offset = (double?)r["offsetMm"] ?? 1000;
-            var dimType = FindDimType((string?)r["dimensionTypeName"]);
 
             List<Wall> walls;
             if (r["wallIds"] is JArray)
@@ -132,7 +122,8 @@ namespace RevitMcpAddin.Handlers
                     kinds = c.refs.GroupBy(x => x.Kind).ToDictionary(g => g.Key, g => g.Count()),
                 };
             }
-            var plan = new { view = view.Name, walls = walls.Count, faces, includeGrids = grids, side, offsetMm = offset, dimensionType = dimType?.Name ?? "（預設）", chains = chains.Select(Summ).ToList(), notes };
+            var (dimType, dimRule) = DimTypePicker.Pick(_doc, view, (string?)r["dimensionTypeName"]);
+            var plan = new { view = view.Name, walls = walls.Count, faces, includeGrids = grids, side, offsetMm = offset, dimensionType = dimType?.Name ?? "（Revit 預設）", dimensionTypeRule = dimRule, chains = chains.Select(Summ).ToList(), notes };
             if (!apply) return Ok(new { preflight = true, plan });
 
             var ids = new List<long>();
