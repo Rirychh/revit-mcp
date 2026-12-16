@@ -3,8 +3,8 @@
   "title": "Revit MCP tool manifest — single source of truth",
   "authority": "RevitHttpServer.Route() in RevitHttpServer.cs is the authoritative capability list. Every arm of that routing table has exactly one entry in tools[]. If you add a route, add an entry here in the same commit.",
   "naming": "Tool names follow the TypeScript MCP server (revit-mcp/src/tools/*.ts), because those are the names the user already calls from Claude Desktop. Where a route had no TS tool, a new name was coined in the same revit_<verb>_<noun> style.",
-  "routeArmCount": 172,
-  "toolCount": 172,
+  "routeArmCount": 175,
+  "toolCount": 175,
   "consumers": {
     "panel": "RevitMcpAddin Ai/RevitTools.cs — the Claude chat panel inside the Revit window. Loads this file as an embedded resource and generates its Anthropic tool definitions from it. Calls RevitHttpServer.Route() directly (in-process, via RevitApiExecutor/ExternalEvent) — it never goes over HTTP, so no token is involved.",
     "mcp": "revit-mcp/src/index.ts — the Node MCP server for Claude Desktop. Goes over authenticated HTTP. NOT yet generated from this manifest; see tsCoverage on each entry."
@@ -1374,7 +1374,7 @@
       "name": "revit_create_walls",
       "method": "POST",
       "route": "/walls",
-      "summary": "沿一或多條折線在單一樓層建牆（含帷幕牆）。apply=false 預檢。",
+      "summary": "沿一或多條折線在單一樓層建牆（含帷幕牆）。apply=false 預檢。 預設：基準偏移 0、頂部約束上方樓層、頂部偏移 -150 mm；給 heightMm 才做未連接高度。預檢回報每面牆的頂部約束。",
       "readOnly": false,
       "destructive": false,
       "exposedTo": [
@@ -1403,8 +1403,7 @@
           },
           "heightMm": {
             "type": "number",
-            "exclusiveMinimum": 0,
-            "description": "牆高（mm）"
+            "description": "未連接高度（mm）。省略＝頂部約束到上方樓層；只給這個時照舊做未連接高度"
           },
           "baseOffsetMm": {
             "type": "number",
@@ -1451,11 +1450,19 @@
             "type": "boolean",
             "default": false,
             "description": "建為結構牆"
+          },
+          "topLevel": {
+            "type": "string",
+            "description": "頂部約束樓層名稱；省略且沒給 heightMm＝建牆樓層的上方樓層（依高程）"
+          },
+          "topOffsetMm": {
+            "type": "number",
+            "default": -150,
+            "description": "頂部偏移（mm），預設 -150"
           }
         },
         "required": [
           "levelName",
-          "heightMm",
           "loops"
         ]
       }
@@ -4654,6 +4661,10 @@
             "type": "boolean",
             "default": false,
             "description": "縮放到選取範圍"
+          },
+          "viewId": {
+            "type": "integer",
+            "description": "先開這個視圖再選取／縮放；省略時元件都屬於同一視圖就開那個視圖"
           }
         },
         "required": [
@@ -5535,7 +5546,7 @@
           },
           "dimensionTypeName": {
             "type": "string",
-            "description": "尺寸樣式名稱"
+            "description": "線性尺寸類型名稱（可部分符合；省略＝自動判定：這張視圖既有尺寸最常用的 → 同比例其他視圖最常用的 → naming.json 的 dimensionTypes → Revit 預設）"
           },
           "apply": {
             "type": "boolean",
@@ -6864,7 +6875,7 @@
           },
           "dimensionTypeName": {
             "type": "string",
-            "description": "線性尺寸類型名稱（省略用預設）"
+            "description": "線性尺寸類型名稱（可部分符合；省略＝自動判定：這張視圖既有尺寸最常用的 → 同比例其他視圖最常用的 → naming.json 的 dimensionTypes → Revit 預設）"
           },
           "apply": {
             "type": "boolean",
@@ -10539,6 +10550,176 @@
         },
         "required": [
           "family"
+        ]
+      }
+    },
+    {
+      "name": "revit_get_filled_region_boundaries",
+      "method": "GET",
+      "route": "/filled-regions/boundary",
+      "summary": "讀填滿區域／遮罩區域的邊界（唯讀）：類型、IsMasking、所屬視圖、線型、每個迴圈（外框／挖空）的頂點（可直接餵給 revit_edit_filled_region_boundary）、細分點與原始曲線（Line/Arc）。",
+      "readOnly": true,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_get_filled_region_boundaries",
+      "tsCoverage": "covered",
+      "notes": "座標 mm、內部座標；ids 或 viewId 擇一。",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "document": {
+            "type": "string"
+          },
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "viewId": {
+            "type": "integer"
+          },
+          "maxSegMm": {
+            "type": "number"
+          }
+        }
+      }
+    },
+    {
+      "name": "revit_edit_filled_region_boundary",
+      "method": "POST",
+      "route": "/filled-regions/edit-boundary",
+      "summary": "改填滿區域／遮罩區域的邊界：草圖可編輯時就地改（id 不變），否則同一交易內重建（同類型、線型、工作集、參數、視圖覆寫、繪製順序）再刪舊的（id 會變，回報 newElementId）。apply=false 預檢（Revit 試建驗證、前後面積與外框）。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_edit_filled_region_boundary",
+      "tsCoverage": "covered",
+      "notes": "loops 整組取代或 replaceLoops 只換指定迴圈；只支援水平視圖。",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "document": {
+            "type": "string"
+          },
+          "elementId": {
+            "type": "integer"
+          },
+          "loops": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "description": "[x,y] 直線到下一點；[x,y,mx,my] 弧線到下一點、通過 (mx,my)"
+              },
+              "minItems": 2
+            }
+          },
+          "replaceLoops": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "index": {
+                  "type": "integer"
+                },
+                "loop": {
+                  "type": "array",
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    },
+                    "description": "[x,y] 直線到下一點；[x,y,mx,my] 弧線到下一點、通過 (mx,my)"
+                  },
+                  "minItems": 2
+                }
+              },
+              "required": [
+                "index",
+                "loop"
+              ]
+            }
+          },
+          "strategy": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "sketch",
+              "recreate"
+            ]
+          },
+          "minSegmentMm": {
+            "type": "number"
+          },
+          "apply": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "elementId"
+        ]
+      }
+    },
+    {
+      "name": "revit_set_draw_order",
+      "method": "POST",
+      "route": "/annotations/draw-order",
+      "summary": "調整詳圖元件／填滿區域／遮罩區域的繪製順序（移到最上層、最下層、上移一層、下移一層）。apply=false 在回滾交易裡試做，回報前後位置（Revit 2024+）。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_set_draw_order",
+      "tsCoverage": "covered",
+      "notes": "DetailElementOrderUtils；元件要在該視圖看得到。",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "document": {
+            "type": "string"
+          },
+          "viewId": {
+            "type": "integer"
+          },
+          "elementIds": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "bringToFront",
+              "sendToBack",
+              "bringForward",
+              "sendBackward"
+            ]
+          },
+          "apply": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "viewId",
+          "elementIds",
+          "action"
         ]
       }
     }
