@@ -3,8 +3,8 @@
   "title": "Revit MCP tool manifest — single source of truth",
   "authority": "RevitHttpServer.Route() in RevitHttpServer.cs is the authoritative capability list. Every arm of that routing table has exactly one entry in tools[]. If you add a route, add an entry here in the same commit.",
   "naming": "Tool names follow the TypeScript MCP server (revit-mcp/src/tools/*.ts), because those are the names the user already calls from Claude Desktop. Where a route had no TS tool, a new name was coined in the same revit_<verb>_<noun> style.",
-  "routeArmCount": 172,
-  "toolCount": 172,
+  "routeArmCount": 174,
+  "toolCount": 174,
   "consumers": {
     "panel": "RevitMcpAddin Ai/RevitTools.cs — the Claude chat panel inside the Revit window. Loads this file as an embedded resource and generates its Anthropic tool definitions from it. Calls RevitHttpServer.Route() directly (in-process, via RevitApiExecutor/ExternalEvent) — it never goes over HTTP, so no token is involved.",
     "mcp": "revit-mcp/src/index.ts — the Node MCP server for Claude Desktop. Goes over authenticated HTTP. NOT yet generated from this manifest; see tsCoverage on each entry."
@@ -10539,6 +10539,126 @@
         },
         "required": [
           "family"
+        ]
+      }
+    },
+    {
+      "name": "revit_get_filled_region_boundaries",
+      "method": "GET",
+      "route": "/filled-regions/boundary",
+      "summary": "讀填滿區域／遮罩區域的邊界（唯讀）：類型、IsMasking、所屬視圖、線型、每個迴圈（外框／挖空）的頂點（可直接餵給 revit_edit_filled_region_boundary）、細分點與原始曲線（Line/Arc）。",
+      "readOnly": true,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_get_filled_region_boundaries",
+      "tsCoverage": "covered",
+      "notes": "座標 mm、內部座標；ids 或 viewId 擇一。",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "document": {
+            "type": "string"
+          },
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "viewId": {
+            "type": "integer"
+          },
+          "maxSegMm": {
+            "type": "number"
+          }
+        }
+      }
+    },
+    {
+      "name": "revit_edit_filled_region_boundary",
+      "method": "POST",
+      "route": "/filled-regions/edit-boundary",
+      "summary": "改填滿區域／遮罩區域的邊界：草圖可編輯時就地改（id 不變），否則同一交易內重建（同類型、線型、工作集、參數、視圖覆寫、繪製順序）再刪舊的（id 會變，回報 newElementId）。apply=false 預檢（Revit 試建驗證、前後面積與外框）。",
+      "readOnly": false,
+      "destructive": false,
+      "exposedTo": [
+        "panel",
+        "mcp"
+      ],
+      "pathParams": [],
+      "tsTool": "revit_edit_filled_region_boundary",
+      "tsCoverage": "covered",
+      "notes": "loops 整組取代或 replaceLoops 只換指定迴圈；只支援水平視圖。",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "document": {
+            "type": "string"
+          },
+          "elementId": {
+            "type": "integer"
+          },
+          "loops": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "description": "[x,y] 直線到下一點；[x,y,mx,my] 弧線到下一點、通過 (mx,my)"
+              },
+              "minItems": 2
+            }
+          },
+          "replaceLoops": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "index": {
+                  "type": "integer"
+                },
+                "loop": {
+                  "type": "array",
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    },
+                    "description": "[x,y] 直線到下一點；[x,y,mx,my] 弧線到下一點、通過 (mx,my)"
+                  },
+                  "minItems": 2
+                }
+              },
+              "required": [
+                "index",
+                "loop"
+              ]
+            }
+          },
+          "strategy": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "sketch",
+              "recreate"
+            ]
+          },
+          "minSegmentMm": {
+            "type": "number"
+          },
+          "apply": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "elementId"
         ]
       }
     }

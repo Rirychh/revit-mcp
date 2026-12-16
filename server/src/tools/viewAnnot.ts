@@ -165,6 +165,52 @@ export function registerViewAnnotTools(server: McpServer): void {
     }).strict(), annotations: W,
   }, async (a) => { try { return ok(await revitRequest<Any>("post", "/annotations/filled-regions", undefined, a, LONG)); } catch (e) { return err(e); } });
 
+  // 迴圈頂點：[x,y] = 到下一點直線；[x,y,mx,my] = 到下一點畫弧線、通過 (mx,my)（與 revit_edit_floor_boundary 相同）
+  const vtx = z.array(z.number()).refine((p) => p.length === 2 || p.length === 4, "頂點要是 [x,y] 或 [x,y,mx,my]");
+  const frLoop = z.array(vtx).min(2);
+
+  server.registerTool("revit_get_filled_region_boundaries", {
+    title: "Read filled region boundaries",
+    description: `讀填滿區域／遮罩區域（FilledRegion）的邊界（唯讀）。ids 或 viewId 擇一（viewId＝該視圖內全部，最多 300 個）。
+每個區域回傳：類型、isMasking、所屬視圖、淨面積 netAreaM2、外框 bboxMm、邊界線型、工作集、釘選、sketchEditable（Revit 是否允許就地編輯草圖）。
+每個迴圈（loops）：index、role（outer 外框／hole 挖空）、areaM2、vertices（可直接放進 revit_edit_filled_region_boundary 的 loops／replaceLoops；弧線是 [x,y,mx,my]）、points（弧線依 maxSegMm 細分的點）、curves（原始曲線 kind Line/Arc、端點、弧中點與半徑）。
+座標 mm、內部座標（平面視圖等於模型 X、Y）；視圖不是水平時回 [x,y,z] 且不能用編輯工具。`,
+    inputSchema: z.object({
+      "document": z.string().optional().describe("目標文件名或路徑關鍵字；省略＝作用中文件"),
+      "ids": z.array(z.number().int()).min(1).max(300).optional().describe("填滿區域 id"),
+      "viewId": z.number().int().optional().describe("視圖 id：列出這個視圖的全部填滿區域；和 ids 一起給時只留屬於這個視圖的"),
+      "maxSegMm": z.number().positive().optional().describe("弧線細分的最大弦長（mm，預設 2000），只影響 points"),
+    }).strict(), annotations: R,
+  }, async (a) => {
+    if (!a.ids?.length && !a.viewId) return err("需要 ids 或 viewId");
+    try { return ok(await revitRequest<Any>("get", "/filled-regions/boundary", q(a as Any, ["ids"]), undefined, LONG)); } catch (e) { return err(e); }
+  });
+
+  server.registerTool("revit_edit_filled_region_boundary", {
+    title: "Edit filled region boundary",
+    description: `改填滿區域／遮罩區域的邊界（不動其他元件）。座標 mm、內部座標，格式同 revit_get_filled_region_boundaries 的 vertices。
+loops：全部迴圈整組取代（外框＋挖空）。replaceLoops [{index, loop}]：只換指定 index 的迴圈，其他迴圈保留原曲線（弧線不會被打斷）。兩者擇一。
+做法 strategy：
+- auto（預設）：Revit 允許編輯草圖就就地改，元件 id 不變；不允許或失敗（已取消、模型不變）就改用 recreate。
+- sketch：只用草圖編輯，不行就報錯。
+- recreate：同一交易內用新邊界建一個新的（同類型、同視圖、同種填滿／遮罩），複製邊界線型、工作集、可寫參數、視圖覆寫、隱藏、釘選、繪製順序，再刪掉舊的。元件 id 會變：回報 newElementId，參照舊元件的尺寸／標籤會跟著消失（預檢 lostOnRecreate 會列出）。在群組內的不能重建。
+apply=false（預設）預檢：回報會用哪種做法（keepsElementId）、前後淨面積與外框，並在會回滾的交易裡讓 Revit 試建一次（validatedByRevit／revitError），模型不變。apply=true 執行，單一交易，任何錯誤整批回滾。
+工作共用：區域或草圖線被他人借用時不執行。只支援水平視圖（平面、天花、製圖…）。`,
+    inputSchema: z.object({
+      "document": z.string().optional().describe("目標文件名或路徑關鍵字；省略＝作用中文件"),
+      "elementId": z.number().int().describe("填滿區域或遮罩區域 id"),
+      "loops": z.array(frLoop).min(1).optional().describe("新的全部迴圈 [[[x,y] 或 [x,y,mx,my], ...], ...]（mm）"),
+      "replaceLoops": z.array(z.object({ "index": z.number().int().min(0).describe("迴圈 index（revit_get_filled_region_boundaries 的 loops[].index）"), "loop": frLoop }).strict()).min(1).optional().describe("只換這些迴圈"),
+      "strategy": z.enum(["auto", "sketch", "recreate"]).default("auto").describe("auto＝能保留 id 就保留；sketch＝只就地改；recreate＝重建（id 會變）"),
+      "minSegmentMm": z.number().positive().default(2).describe("比這短的邊會被併掉（mm）"),
+      "apply": z.boolean().describe("false＝預檢（不改模型），true＝執行").default(false),
+    }).strict(), annotations: W,
+  }, async (a) => {
+    if (!a.loops?.length && !a.replaceLoops?.length) return err("需要 loops 或 replaceLoops");
+    if (a.loops?.length && a.replaceLoops?.length) return err("loops 和 replaceLoops 只能擇一");
+    try { return ok(await revitRequest<Any>("post", "/filled-regions/edit-boundary", undefined, a, LONG)); } catch (e) { return err(e); }
+  });
+
   server.registerTool("revit_place_detail_components", {
     title: "Place detail components",
     description: "放詳圖元件：familyType 用「族群: 類型」（找不到會列出已載入的詳圖元件；沒載入的先用 revit_load_families），items 每筆 pointUv 與 rotationDeg。座標用視圖平面 uv（mm）：u＝視圖右方、v＝視圖上方；平面視圖的 uv 就是模型 X、Y，圖紙上是圖紙 mm。apply=false（預設）只預檢。",
