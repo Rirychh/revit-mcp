@@ -24,7 +24,10 @@ namespace RevitMcpAddin.Handlers
         public FilledRegionBoundaryHandler(UIApplication uiApp) => _uiApp = uiApp;
         private const double MM = 304.8;
 
-        private Document Resolve(string? key)
+        private Document Resolve(string? key) => ResolveDoc(_uiApp, key);
+
+        /// <summary>依檔名或路徑關鍵字找開啟中的專案文件；省略＝作用中文件。</summary>
+        internal static Document ResolveDoc(UIApplication _uiApp, string? key)
         {
             var docs = _uiApp.Application.Documents.Cast<Document>().Where(d => !d.IsLinked && !d.IsFamilyDocument).ToList();
             if (string.IsNullOrWhiteSpace(key))

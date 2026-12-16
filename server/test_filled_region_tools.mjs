@@ -43,6 +43,11 @@ const srv = http.createServer((req, res) => {
       if (body.apply !== true) return send(200, { success: true, data: { preflight: true, plan: { strategy: "sketch", keepsElementId: true }, validatedByRevit: true, blocked: [] } });
       return send(200, { success: true, data: { applied: true, strategy: "sketch", elementId: body.elementId, keptElementId: true } });
     }
+    if (url === "/annotations/draw-order") {
+      if (body.apply !== true) return send(200, { success: true, data: { preflight: true, count: body.elementIds.length, before: [{ id: body.elementIds[0], fromTop: 5, of: 9 }], after: [{ id: body.elementIds[0], fromTop: 0, of: 9 }], skipped: [] } });
+      return send(200, { success: true, data: { applied: true, count: body.elementIds.length, elementIds: body.elementIds } });
+    }
+    if (url === "/selection") return send(200, { success: true, data: { selected: body.elementIds.length, zoomed: true, activeView: "出圖 1FL" } });
     return send(404, { success: false, error: "no route " + url });
   });
 });
@@ -103,6 +108,25 @@ check("預檢小量修改不要確認碼", !/confirm:"[0-9a-f]{6}"/.test(textOf(
 received.length = 0;
 const run = await c.callTool({ name: "revit_edit_filled_region_boundary", arguments: { document: "Ballpark", elementId: 6841672, replaceLoops: [{ index: 0, loop }], apply: true } });
 check("apply=true 直接送出一次寫入", received.filter((x) => x.body.apply === true).length === 1 && textOf(run).includes("keptElementId"), textOf(run).slice(-300));
+
+// 繪製順序
+const dro = tools.get("revit_set_draw_order");
+check("revit_set_draw_order 有註冊、有 viewId／elementIds／action／apply",
+  ["viewId", "elementIds", "action", "apply"].every((k) => k in (dro?.inputSchema?.properties ?? {})), Object.keys(dro?.inputSchema?.properties ?? {}).join(","));
+received.length = 0;
+const badAct = await c.callTool({ name: "revit_set_draw_order", arguments: { viewId: 5830102, elementIds: [6850980], action: "top" } });
+check("action 不在清單時被擋、不送請求", received.length === 0 && (badAct.isError || /Invalid|enum/i.test(textOf(badAct))), textOf(badAct).slice(0, 200));
+const dpre = await c.callTool({ name: "revit_set_draw_order", arguments: { document: "Ballpark", viewId: 5830102, elementIds: [6850980], action: "bringToFront" } });
+check("繪製順序預檢打 POST /annotations/draw-order、apply=false",
+  last()?.url === "/annotations/draw-order" && last()?.body.apply === false && last()?.body.action === "bringToFront" && textOf(dpre).includes("fromTop"), JSON.stringify(last()));
+received.length = 0;
+await c.callTool({ name: "revit_set_draw_order", arguments: { document: "Ballpark", viewId: 5830102, elementIds: [6850980], action: "bringToFront", apply: true } });
+check("繪製順序 apply=true 直接送出（單一元件不需確認碼）", received.filter((x) => x.body.apply === true).length === 1, JSON.stringify(received));
+
+// 選取：viewId 原樣轉交
+received.length = 0;
+await c.callTool({ name: "revit_select_elements", arguments: { document: "Ballpark", elementIds: [6850980], zoom: true, viewId: 5830102 } });
+check("revit_select_elements 轉交 viewId", last()?.url === "/selection" && last()?.body.viewId === 5830102 && last()?.body.zoom === true, JSON.stringify(last()));
 
 await c.close();
 srv.close();

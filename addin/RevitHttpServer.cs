@@ -524,6 +524,7 @@ namespace RevitMcpAddin
                 "/selection/category"    when method == "POST" => new DesignOptionHandler(uiApp).SelectCategory(body),
                 "/filled-regions/boundary"      when method == "GET"  => new FilledRegionBoundaryHandler(uiApp).List(qs),
                 "/filled-regions/edit-boundary" when method == "POST" => new FilledRegionBoundaryHandler(uiApp).Edit(body),
+                "/annotations/draw-order"       when method == "POST" => new DetailDrawOrderHandler(uiApp).DrawOrder(body),
                 "/cad/wall-diff"         when method == "POST" => new CadWallHandler(uiApp).Diff(body),
                 "/documents/save"        when method == "POST" => new DocumentOpsHandler(uiApp).Save(body),
                     "/links/delete-elements" when method == "POST" => new LinkEditHandler(uiApp).DeleteElements(body),
