@@ -1374,7 +1374,7 @@
       "name": "revit_create_walls",
       "method": "POST",
       "route": "/walls",
-      "summary": "沿一或多條折線在單一樓層建牆（含帷幕牆）。apply=false 預檢。",
+      "summary": "沿一或多條折線在單一樓層建牆（含帷幕牆）。apply=false 預檢。 預設：基準偏移 0、頂部約束上方樓層、頂部偏移 -150 mm；給 heightMm 才做未連接高度。預檢回報每面牆的頂部約束。",
       "readOnly": false,
       "destructive": false,
       "exposedTo": [
@@ -1403,8 +1403,7 @@
           },
           "heightMm": {
             "type": "number",
-            "exclusiveMinimum": 0,
-            "description": "牆高（mm）"
+            "description": "未連接高度（mm）。省略＝頂部約束到上方樓層；只給這個時照舊做未連接高度"
           },
           "baseOffsetMm": {
             "type": "number",
@@ -1451,11 +1450,19 @@
             "type": "boolean",
             "default": false,
             "description": "建為結構牆"
+          },
+          "topLevel": {
+            "type": "string",
+            "description": "頂部約束樓層名稱；省略且沒給 heightMm＝建牆樓層的上方樓層（依高程）"
+          },
+          "topOffsetMm": {
+            "type": "number",
+            "default": -150,
+            "description": "頂部偏移（mm），預設 -150"
           }
         },
         "required": [
           "levelName",
-          "heightMm",
           "loops"
         ]
       }

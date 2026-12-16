@@ -276,14 +276,40 @@ namespace RevitMcpAddin.Handlers
                       ?? throw new ArgumentException("Invalid request body.");
             if (req.Loops == null || req.Loops.Count == 0)
                 throw new ArgumentException("loops 不可為空。");
-            if (req.HeightMm <= 0)
-                throw new ArgumentException("heightMm 必須大於 0。");
+            if (req.HeightMm.HasValue && req.HeightMm.Value <= 0)
+                throw new ArgumentException("heightMm 必須大於 0（mm）。");
 
             var doc = Doc;
-            var level = new FilteredElementCollector(doc).OfClass(typeof(Level)).Cast<Level>()
-                .FirstOrDefault(l => l.Name == req.LevelName)
+            var levels = new FilteredElementCollector(doc).OfClass(typeof(Level)).Cast<Level>()
+                .OrderBy(l => l.Elevation).ToList();
+            var level = levels.FirstOrDefault(l => l.Name == req.LevelName)
                 ?? throw new InvalidOperationException(
                     $"找不到標高「{req.LevelName}」。先用 revit_list_levels 看目前有哪些標高。");
+
+            // 頂部約束：topLevel 指定 > heightMm（未連接高度，舊用法）> 預設上方樓層（依高程排序的下一個較高樓層）
+            Level? top = null;
+            var notes = new List<string>();
+            if (!string.IsNullOrWhiteSpace(req.TopLevel))
+            {
+                top = levels.FirstOrDefault(l => l.Name == req.TopLevel)
+                    ?? throw new InvalidOperationException($"找不到頂部樓層「{req.TopLevel}」。先用 revit_list_levels 查正確名稱。");
+                if (req.HeightMm.HasValue) notes.Add("有給 topLevel，heightMm 不使用。");
+            }
+            else if (!req.HeightMm.HasValue)
+            {
+                top = levels.FirstOrDefault(l => l.Elevation > level.Elevation + 1e-6)
+                    ?? throw new InvalidOperationException(
+                        $"「{level.Name}」已是最高樓層，沒有上方樓層可以當頂部約束；請給 heightMm（未連接高度，mm）或 topLevel。");
+            }
+            double heightMm;
+            if (top != null)
+            {
+                heightMm = (top.Elevation - level.Elevation) * 304.8 + req.TopOffsetMm - req.BaseOffsetMm;
+                if (heightMm <= 0)
+                    throw new InvalidOperationException(
+                        $"頂部（{top.Name} {req.TopOffsetMm:0} mm）不高於底部（{level.Name} {req.BaseOffsetMm:0} mm），算出的牆高 {heightMm:0} mm；請改 topLevel／topOffsetMm／baseOffsetMm。");
+            }
+            else heightMm = req.HeightMm!.Value;
 
             var wallTypes = new FilteredElementCollector(doc).OfClass(typeof(WallType))
                                 .Cast<WallType>().ToList();
@@ -299,11 +325,64 @@ namespace RevitMcpAddin.Handlers
                         string.Join("、", wallTypes.Select(t => t.Name).Take(40)));
             }
 
+            // 先把每一段牆算出來：預檢與執行用同一份
+            var segs = new List<(int loop, int seg, Line line)>();
+            var skipped = new List<string>();
+            int li = 0;
+            foreach (var loopSpec in req.Loops)
+            {
+                li++;
+                if (loopSpec.Points == null || loopSpec.Points.Count < 2)
+                { skipped.Add($"loop {li}：點數不足"); continue; }
+                // 牆的定位線放在 Z=0，實際高度由 level + baseOffset 決定
+                var xyz = Dedup(ToXyz(loopSpec.Points, 0.0), Math.Max(req.MinSegmentMm, 1.0));
+                if (xyz.Count < 2)
+                { skipped.Add($"loop {li}：去重後點數不足"); continue; }
+                int n = loopSpec.Closed ? xyz.Count : xyz.Count - 1;
+                for (int i = 0; i < n; i++)
+                {
+                    try { segs.Add((li, i + 1, Line.CreateBound(xyz[i], xyz[(i + 1) % xyz.Count]))); }
+                    catch (Exception ex) { skipped.Add($"loop {li} 第 {i + 1} 段：{ex.Message}"); }
+                }
+            }
+
+            string topText = top != null ? top.Name : "未連接";
+            double? topOff = top != null ? req.TopOffsetMm : (double?)null;
+            double? unconnected = top == null ? heightMm : (double?)null;
+
+            if (!req.Apply)
+            {
+                var walls = segs.Take(200).Select(s => new
+                {
+                    loop = s.loop, segment = s.seg,
+                    lengthMm = Math.Round(s.line.Length * 304.8, 1),
+                    baseLevel = level.Name, baseOffsetMm = req.BaseOffsetMm,
+                    topConstraint = topText, topOffsetMm = topOff,
+                    unconnectedHeightMm = unconnected,
+                    heightMm = Math.Round(heightMm, 1),
+                }).ToList();
+                return JsonConvert.SerializeObject(ApiResponse<object>.Ok(new
+                {
+                    preflight = true, applied = false,
+                    levelName = level.Name,
+                    wallTypeUsed = wt?.Name ?? "（模型預設牆型別）",
+                    topConstraint = topText, topOffsetMm = topOff, unconnectedHeightMm = unconnected,
+                    heightMm = Math.Round(heightMm, 1),
+                    willCreate = segs.Count, walls, wallsTruncated = segs.Count > 200,
+                    skipped, notes,
+                    note = "預檢：模型沒有變更。單位 mm。確認後加 apply=true 執行（單一交易）。",
+                }));
+            }
+
             var result = new CreateWallsResult
             {
                 LevelName = level.Name,
-                WallTypeUsed = wt?.Name ?? "（模型預設牆型別）"
+                WallTypeUsed = wt?.Name ?? "（模型預設牆型別）",
+                TopConstraint = topText,
+                TopOffsetMm = topOff,
+                HeightMm = Math.Round(heightMm, 1),
             };
+            result.Skipped.AddRange(skipped);
 
             using var tx = new Transaction(doc, "MCP 建立牆");
             tx.Start();
@@ -312,34 +391,21 @@ namespace RevitMcpAddin.Handlers
             fo.SetClearAfterRollback(true);
             tx.SetFailureHandlingOptions(fo);
 
-            int li = 0;
-            foreach (var loopSpec in req.Loops)
+            var wtId = wt?.Id ?? doc.GetDefaultElementTypeId(ElementTypeGroup.WallType);
+            foreach (var s in segs)
             {
-                li++;
-                if (loopSpec.Points == null || loopSpec.Points.Count < 2)
-                { result.Skipped.Add($"loop {li}：點數不足"); continue; }
-
-                // 牆的定位線放在 Z=0，實際高度由 level + baseOffset 決定
-                var xyz = Dedup(ToXyz(loopSpec.Points, 0.0), Math.Max(req.MinSegmentMm, 1.0));
-                if (xyz.Count < 2)
-                { result.Skipped.Add($"loop {li}：去重後點數不足"); continue; }
-
-                int n = loopSpec.Closed ? xyz.Count : xyz.Count - 1;
-                for (int i = 0; i < n; i++)
+                try
                 {
-                    try
+                    var w = Wall.Create(doc, s.line, wtId, level.Id, Mm(heightMm), Mm(req.BaseOffsetMm), false, req.Structural);
+                    if (top != null)
                     {
-                        var line = Line.CreateBound(xyz[i], xyz[(i + 1) % xyz.Count]);
-                        // 未指定型別時用模型預設牆型別，但仍套用 heightMm / baseOffsetMm
-                        // （舊版走 Wall.Create(doc,line,level,structural) 會忽略高度與偏移）
-                        var wtId = wt?.Id ?? doc.GetDefaultElementTypeId(ElementTypeGroup.WallType);
-                        var w = Wall.Create(doc, line, wtId, level.Id,
-                                            Mm(req.HeightMm), Mm(req.BaseOffsetMm), false, req.Structural);
-                        result.Ids.Add(w.Id.Value);
+                        w.get_Parameter(BuiltInParameter.WALL_HEIGHT_TYPE)?.Set(top.Id);
+                        w.get_Parameter(BuiltInParameter.WALL_TOP_OFFSET)?.Set(Mm(req.TopOffsetMm));
                     }
-                    catch (Exception ex)
-                    { result.Skipped.Add($"loop {li} 第 {i + 1} 段：{ex.Message}"); }
+                    result.Ids.Add(w.Id.Value);
                 }
+                catch (Exception ex)
+                { result.Skipped.Add($"loop {s.loop} 第 {s.seg} 段：{ex.Message}"); }
             }
 
             result.Created = result.Ids.Count;

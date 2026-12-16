@@ -47,6 +47,13 @@ const srv = http.createServer((req, res) => {
       if (body.apply !== true) return send(200, { success: true, data: { preflight: true, count: body.elementIds.length, before: [{ id: body.elementIds[0], fromTop: 5, of: 9 }], after: [{ id: body.elementIds[0], fromTop: 0, of: 9 }], skipped: [] } });
       return send(200, { success: true, data: { applied: true, count: body.elementIds.length, elementIds: body.elementIds } });
     }
+    if (url === "/walls") {
+      const top = body.topLevel ?? (body.heightMm ? "未連接" : "2FL");
+      if (body.apply !== true) return send(200, { success: true, data: { preflight: true, levelName: body.levelName, wallTypeUsed: "W", willCreate: 4,
+        topConstraint: top, topOffsetMm: top === "未連接" ? null : body.topOffsetMm, unconnectedHeightMm: top === "未連接" ? body.heightMm : null, heightMm: 4350,
+        walls: [{ loop: 1, segment: 1, topConstraint: top, topOffsetMm: body.topOffsetMm }] } });
+      return send(200, { success: true, data: { created: 4, wallTypeUsed: "W", levelName: body.levelName, ids: [1, 2, 3, 4], skipped: [], topConstraint: top, topOffsetMm: body.topOffsetMm, heightMm: 4350 } });
+    }
     if (url === "/selection") return send(200, { success: true, data: { selected: body.elementIds.length, zoomed: true, activeView: "出圖 1FL" } });
     return send(404, { success: false, error: "no route " + url });
   });
@@ -127,6 +134,21 @@ check("繪製順序 apply=true 直接送出（單一元件不需確認碼）", r
 received.length = 0;
 await c.callTool({ name: "revit_select_elements", arguments: { document: "Ballpark", elementIds: [6850980], zoom: true, viewId: 5830102 } });
 check("revit_select_elements 轉交 viewId", last()?.url === "/selection" && last()?.body.viewId === 5830102 && last()?.body.zoom === true, JSON.stringify(last()));
+
+// 建牆：新預設（上方樓層、頂部偏移 -150 mm），heightMm 可選
+const cw = tools.get("revit_create_walls")?.inputSchema ?? {};
+check("create_walls：heightMm 不再必填、有 topLevel／topOffsetMm",
+  !(cw.required ?? []).includes("heightMm") && "topLevel" in (cw.properties ?? {}) && "topOffsetMm" in (cw.properties ?? {}), JSON.stringify(cw.required));
+const sq = [[0, 0], [5000, 0], [5000, 4000], [0, 4000]];
+received.length = 0;
+const wpre = await c.callTool({ name: "revit_create_walls", arguments: { document: "Ballpark", levelName: "1FL", loops: [{ points: sq }] } });
+check("create_walls 預設：送 topOffsetMm=-150、baseOffsetMm=0、沒有 heightMm、apply=false",
+  last()?.url === "/walls" && last()?.body.topOffsetMm === -150 && last()?.body.baseOffsetMm === 0 && last()?.body.heightMm === undefined && last()?.body.apply === false,
+  JSON.stringify(last()?.body));
+check("create_walls 預檢文字寫出頂部約束與偏移", /頂部約束「2FL」、頂部偏移 -150 mm/.test(textOf(wpre)), textOf(wpre).slice(0, 200));
+received.length = 0;
+const wold = await c.callTool({ name: "revit_create_walls", arguments: { document: "Ballpark", levelName: "1FL", heightMm: 3000, loops: [{ points: sq }] } });
+check("create_walls 只給 heightMm：照舊未連接高度", last()?.body.heightMm === 3000 && /未連接高度 3000 mm/.test(textOf(wold)), textOf(wold).slice(0, 200));
 
 await c.close();
 srv.close();

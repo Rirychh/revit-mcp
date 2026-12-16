@@ -70,7 +70,10 @@ namespace RevitMcpAddin.Models
     {
         [JsonProperty("wallTypeName")] public string? WallTypeName { get; set; }
         [JsonProperty("levelName")]    public string  LevelName    { get; set; } = "";
-        [JsonProperty("heightMm")]     public double  HeightMm     { get; set; }
+        [JsonProperty("heightMm")]     public double? HeightMm     { get; set; }   // 有給且沒給 topLevel＝未連接高度
+        [JsonProperty("topLevel")]     public string? TopLevel     { get; set; }   // 省略＝上方樓層
+        [JsonProperty("topOffsetMm")]  public double  TopOffsetMm  { get; set; } = -150;
+        [JsonProperty("apply")]        public bool    Apply        { get; set; }
         [JsonProperty("baseOffsetMm")] public double  BaseOffsetMm { get; set; }
         [JsonProperty("loops")]        public List<WallLoopSpec>? Loops { get; set; }
         [JsonProperty("minSegmentMm")] public double  MinSegmentMm { get; set; } = 2.0;
@@ -82,6 +85,9 @@ namespace RevitMcpAddin.Models
         [JsonProperty("created")]      public int          Created      { get; set; }
         [JsonProperty("wallTypeUsed")] public string       WallTypeUsed { get; set; } = "";
         [JsonProperty("levelName")]    public string       LevelName    { get; set; } = "";
+        [JsonProperty("topConstraint")] public string      TopConstraint { get; set; } = "";
+        [JsonProperty("topOffsetMm")]  public double?      TopOffsetMm  { get; set; }
+        [JsonProperty("heightMm")]     public double       HeightMm     { get; set; }
         [JsonProperty("ids")]          public List<long>   Ids          { get; set; } = new();
         [JsonProperty("skipped")]      public List<string> Skipped      { get; set; } = new();
     }
