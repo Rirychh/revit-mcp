@@ -3,13 +3,16 @@
  *
  * 啟動後在背景比對分享區「RevitMCP安裝包(不要刪)」第一層的 RevitMCP安裝包_v<版本>.zip
  * 與本機 version.txt。分享區較新就：
- *   1. 把 zip 複製到暫存資料夾並解壓
+ *   1. 把 zip 複製到暫存資料夾，用 <zip>.sig 驗簽章、大小與 SHA-256（見 releaseVerify.ts），通過才解壓
  *   2. 備份目前的 server，再把 payload\mcp 蓋到 server（下次重開 Claude Desktop 生效）
  *   3. Revit add-in：Revit 沒開就直接換 dll；Revit 開著（dll 被鎖）就先放到 pending\，
  *      之後 MCP server 啟動時若 Revit 已關閉再換上
  * 不在公司網路、分享區讀不到時直接略過，不影響啟動。
+ * 沒有 .sig、驗證不通過、或本機沒有公鑰檔（server\update-key.txt）時一律不更新，只寫進 update.log。
  * 只在安裝版（%LOCALAPPDATA%\Jiudian\RevitMCP 或 Rirychh\RevitMCP）執行；開發用的 repo 不會被更新。
  * 關閉：環境變數 REVIT_MCP_NO_UPDATE=1。測試：REVIT_MCP_UPDATE_SOURCE、REVIT_MCP_INSTALL_DIR、REVIT_MCP_ADDINS_ROOT。
+ * 公鑰：<安裝資料夾>\server\update-key.txt（安裝包 payload\mcp\update-key.txt 帶進來）。
+ *   換公鑰只能透過舊公鑰簽過的新版安裝包，分享區上的檔案無法改它。
  * 紀錄：<安裝資料夾>\update.log
  *
  * 只用 Node 內建模組，避免更新過程動到 node_modules。
@@ -20,6 +23,8 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import * as crypto from "node:crypto";
+import { verifyRelease } from "./releaseVerify.js";
 
 const DEFAULT_SOURCE =
   "\\\\data.bioarch.com.tw\\Share\\99 同仁檔案分享專區(每周二凌晨刪除檔案)\\334 鄭佩洵\\RevitMCP安裝包(不要刪)";
@@ -79,8 +84,14 @@ function placeAddin(srcDll: string, dllDir: string): "replaced" | "pending" {
     const pend = path.join(dllDir, "pending");
     fs.mkdirSync(pend, { recursive: true });
     fs.copyFileSync(srcDll, path.join(pend, "RevitMcpAddin.dll"));
+    // 記下雜湊，之後換上前再比對一次，避免暫存期間被換掉
+    fs.writeFileSync(path.join(pend, "RevitMcpAddin.dll.sha256"), sha256Sync(srcDll), "utf8");
     return "pending";
   }
+}
+
+function sha256Sync(file: string): string {
+  return crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex");
 }
 
 /** 啟動時（同步、只動本機檔）：把之前因 Revit 開著而暫放的 add-in 換上 */
@@ -91,6 +102,13 @@ export function applyPendingAddins(): void {
     const dllDir = path.join(addinsRoot(), String(y), "RevitMcpAddin");
     const pending = path.join(dllDir, "pending", "RevitMcpAddin.dll");
     if (!fs.existsSync(pending)) continue;
+    let expected = "";
+    try { expected = fs.readFileSync(pending + ".sha256", "utf8").trim().toLowerCase(); } catch { /* 沒有雜湊檔 */ }
+    if (!expected || sha256Sync(pending) !== expected) {
+      fs.rmSync(path.join(dllDir, "pending"), { recursive: true, force: true });
+      log(dir, `Revit ${y} 暫存的 add-in 雜湊不符或缺少雜湊檔，已丟棄，沿用目前版本`);
+      continue;
+    }
     try {
       fs.copyFileSync(pending, path.join(dllDir, "RevitMcpAddin.dll"));
       fs.rmSync(path.join(dllDir, "pending"), { recursive: true, force: true });
@@ -168,6 +186,19 @@ async function runUpdate(dir: string): Promise<void> {
   const cur = parseVer(fs.readFileSync(path.join(dir, "version.txt"), "utf8"));
   if (!best || !cur || cmpVer(best.ver, cur) <= 0) return;
 
+  const sigName = best.name + ".sig";
+  if (!names.some((n) => n.normalize("NFC").toLowerCase() === sigName.normalize("NFC").toLowerCase())) {
+    log(dir, `略過 ${vs(best.ver)}：分享區沒有簽章檔 ${sigName}`);
+    return;
+  }
+  let keyText: string;
+  try {
+    keyText = fs.readFileSync(path.join(dir, "server", "update-key.txt"), "utf8");
+  } catch {
+    log(dir, `略過 ${vs(best.ver)}：本機沒有更新公鑰（server\\update-key.txt），請重新安裝一次新版安裝包`);
+    return;
+  }
+
   const release = takeLock(dir);
   if (!release) { log(dir, "另一個 Claude 視窗正在更新，這次略過"); return; }
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "revitmcp-update-"));
@@ -175,6 +206,9 @@ async function runUpdate(dir: string): Promise<void> {
     log(dir, `發現新版 ${vs(cur)} → ${vs(best.ver)}，開始下載`);
     const zip = path.join(work, "pkg.zip");
     await withTimeout(fsp.copyFile(path.join(source, best.name), zip), 300_000, "下載安裝包");
+    const sigText = await withTimeout(fsp.readFile(path.join(source, sigName), "utf8"), 10_000, "讀取簽章檔");
+    await verifyRelease({ zipPath: zip, sigText, keyText, fileName: best.name, version: vs(best.ver) });
+    log(dir, `安裝包簽章與 SHA-256 驗證通過`);
     const ex = path.join(work, "x");
     await expandZip(zip, ex);
     const payload = findPayload(ex);
