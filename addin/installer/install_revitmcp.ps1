@@ -36,6 +36,22 @@ function Report($line) {
 }
 for ($i = 0; $i -lt 12; $i++) { try { Set-Content -Path $Progress -Value "START" -Encoding Unicode -ErrorAction Stop; break } catch { Start-Sleep -Milliseconds 150 } }
 
+# ── 預設精簡模式：rules.json 還沒有 "mode" 才補上 "meta"，已有的設定一律保留 ──
+# 精簡模式每個對話開頭只載入少數工具，其餘用 revit_find_tools 查找；要完整清單改成 "mode": "full"。
+function Set-DefaultMode {
+    $dir = Join-Path $LocalAppData "revit-mcp"
+    $f = Join-Path $dir "rules.json"
+    $cfg = [PSCustomObject]@{}
+    if (Test-Path $f) {
+        try { $cfg = [IO.File]::ReadAllText($f).TrimStart([char]0xFEFF) | ConvertFrom-Json } catch { return }   # 讀不懂就不動
+        if ($null -eq $cfg) { $cfg = [PSCustomObject]@{} }
+        if ($cfg.PSObject.Properties.Name -contains "mode") { return }
+    }
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    $cfg | Add-Member -MemberType NoteProperty -Name "mode" -Value "meta"
+    [IO.File]::WriteAllText($f, ($cfg | ConvertTo-Json -Depth 20), $Utf8NoBom)
+}
+
 # ── Claude Desktop 設定檔（一般安裝與 Microsoft Store 版都處理）──
 function Get-ClaudeConfigs {
     $list = @()
@@ -149,6 +165,7 @@ try {
         if ($cfgs.Count -eq 0) { throw "找不到 Claude Desktop 的設定資料夾。請先安裝並開過一次 Claude Desktop。" }
         $entry = [PSCustomObject]@{ command = (Join-Path $nodeDir "node.exe"); args = @((Join-Path $srv "dist\index.js")) }
         foreach ($c in $cfgs) { Set-ClaudeEntry $c $entry }
+        Set-DefaultMode
         Report "STEP5|claude"
 
         Report ("DONE|" + ($done -join ","))

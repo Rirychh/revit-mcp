@@ -26,13 +26,44 @@ export function readDisabledTools(): Set<string> {
   }
 }
 
+/**
+ * 唯讀模式：環境變數 REVIT_MCP_READONLY=1（on／true）或 rules.json 的 "readOnly": true。
+ * 會改模型的工具（annotations.readOnlyHint 不是 true）一律不列出，精簡模式的 revit_call_tool 也一起拿掉。
+ * add-in 端（RouteGuards）另外會擋下所有寫入與寫檔，Revit 內對話面板同樣生效。
+ */
+export function readReadOnly(): boolean {
+  const env = (process.env.REVIT_MCP_READONLY ?? "").trim().toLowerCase();
+  if (env) return env === "1" || env === "on" || env === "true";
+  try {
+    const base = process.env.LOCALAPPDATA;
+    if (!base) return false;
+    const cfg = JSON.parse(readFileSync(join(base, "revit-mcp", "rules.json"), "utf8").replace(/^\uFEFF/, ""));
+    return cfg?.readOnly === true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 唯讀模式仍保留：切換目標 Revit、計時標記（只寫本機 CSV），以及開啟／切換文件、改選取、截圖這類不改模型內容的工具。
+ * 和 add-in 的 RouteGuards.ReadOnlyAllowed 一致。
+ */
+const READONLY_KEEP = new Set([
+  "revit_list_instances", "revit_use_instance", "revit_timing_mark",
+  "revit_open_document", "revit_activate_document", "revit_select_elements",
+  "revit_screenshot_view", "revit_labeled_snapshot",
+]);
+
 export function installDisabledTools(server: McpServer): void {
   const disabled = readDisabledTools();
-  if (disabled.size === 0) return;
+  const readOnly = readReadOnly();
+  if (disabled.size === 0 && !readOnly) return;
+  if (readOnly) console.error("[revit-mcp-server] 唯讀模式：會改模型的工具不列出");
   const inner = server.registerTool.bind(server) as (...a: any[]) => any;
   (server as any).registerTool = (name: string, config: any, cb: any) => {
     const tool = inner(name, config, cb);
-    if (disabled.has(name)) tool.remove();
+    const writes = config?.annotations?.readOnlyHint !== true && !READONLY_KEEP.has(name);
+    if (disabled.has(name) || (readOnly && writes)) tool.remove();
     return tool;
   };
 }

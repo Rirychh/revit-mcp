@@ -324,6 +324,7 @@ Claude Desktop ──stdio──▶ server/ (Node.js MCP server) ──HTTP 127.
 
 - `disabledTools`：停用的工具。MCP server 啟動時從工具清單拿掉（改完要重開 MCP 客戶端），Revit 增益集則是立刻擋下，Revit 內的對話面板也一併生效。
 - `legacyPreview`（預設 `true`）：`revit_create_element`、`revit_modify_element`、`revit_create_view`、`revit_create_levels`／`walls`／`floors`／`columns`、`revit_mass_boxes`、`revit_link_cad`、`revit_move_link` 沒帶 `apply=true` 時只回預檢。這幾支的預檢只回報請求內容、筆數與樓層是否存在，不做幾何或類型驗證。設成 `false` 回到舊行為（呼叫就寫入）。
+- `readOnly`（預設 `false`）：唯讀模式。MCP server 不列出會改模型的工具（精簡模式也拿掉 `revit_call_tool`），add-in 擋下所有 `apply=true`／`dryRun=false` 與沒有預檢模式的寫入工具，查詢工具帶了 `csvPath`、`folder` 這類輸出路徑也會擋；預檢、查詢、截圖、開啟／切換文件照常。Revit 內對話面板同樣生效。也可以用環境變數 `REVIT_MCP_READONLY=1`（只影響 MCP server 的工具清單，環境變數優先於 rules.json）。改完 rules.json，add-in 下一次呼叫就生效，MCP 工具清單要重開 MCP 客戶端。
 - `checkOwnership`（預設 `true`）：工作共用模型裡，移動、旋轉、換類型、改參數、刪除這類「就地修改指定元件」的工具，遇到元件被其他使用者借用時整個請求擋下，並列出元件 id 與借用者。借用狀態取自本機快取，先「重新載入最新」會比較準。
 
 ## 精簡模式（meta）
@@ -335,7 +336,7 @@ Claude Desktop ──stdio──▶ server/ (Node.js MCP server) ──HTTP 127.
 - 環境變數 `REVIT_MCP_MODE=meta`
 - `rules.json` 加 `"mode": "meta"`
 
-預設是 `full`，與舊版相同。被收起來的工具走同一個 handler，多 Revit 防呆、預檢、逾時與 `disabledTools` 都照常生效。
+沒有設定時是 `full`。用安裝精靈安裝時，若 `rules.json` 還沒有 `mode`，會自動寫入 `"mode": "meta"`；已有的設定不會被改，要完整清單改成 `"mode": "full"`。被收起來的工具走同一個 handler，多 Revit 防呆、預檢、逾時與 `disabledTools` 都照常生效。
 
 ## 逾時與重複執行
 

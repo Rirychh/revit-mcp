@@ -31,11 +31,26 @@ namespace RevitMcpAddin.Handlers
             e?.get_Parameter(BuiltInParameter.SYMBOL_NAME_PARAM)?.AsString() ?? e?.Name ?? "";
 
         /// <summary>共用座標 → 內部座標。共用＝內部先繞 Z 轉 angle 再平移 (EW, NS, Elev)。</summary>
+        /// <summary>
+        /// 共用座標 → 內部座標。平移取內部原點的 ProjectPosition；旋轉方向不靠約定猜，
+        /// 取內部座標一個測試點，請 Revit 用 GetProjectPosition 回報它的共用座標，
+        /// 正負兩個方向哪個算出來吻合就用哪個。吻合誤差記在 _coordCheckFt（預檢時回報 coordCheckMm）。
+        /// </summary>
+        private double _coordCheckFt = double.NaN;
+
         private Transform SharedToInternal()
         {
-            var pp = _doc.ActiveProjectLocation.GetProjectPosition(XYZ.Zero);
-            var toShared = Transform.CreateTranslation(new XYZ(pp.EastWest, pp.NorthSouth, pp.Elevation))
-                .Multiply(Transform.CreateRotation(XYZ.BasisZ, pp.Angle));
+            var loc = _doc.ActiveProjectLocation;
+            var pp = loc.GetProjectPosition(XYZ.Zero);
+            var shift = Transform.CreateTranslation(new XYZ(pp.EastWest, pp.NorthSouth, pp.Elevation));
+            var probe = new XYZ(1000, 1000, 10);
+            var want = loc.GetProjectPosition(probe);
+            var wantXyz = new XYZ(want.EastWest, want.NorthSouth, want.Elevation);
+            var plus = shift.Multiply(Transform.CreateRotation(XYZ.BasisZ, pp.Angle));
+            var minus = shift.Multiply(Transform.CreateRotation(XYZ.BasisZ, -pp.Angle));
+            double ePlus = plus.OfPoint(probe).DistanceTo(wantXyz), eMinus = minus.OfPoint(probe).DistanceTo(wantXyz);
+            var toShared = eMinus < ePlus ? minus : plus;
+            _coordCheckFt = Math.Min(ePlus, eMinus);
             return toShared.Inverse;
         }
 
@@ -169,6 +184,7 @@ namespace RevitMcpAddin.Handlers
                 return Ok(new
                 {
                     applied = false, type = $"{sym.FamilyName}:{TypeName(sym)}", placementPoints = need, coords,
+                    coordCheckMm = double.IsNaN(_coordCheckFt) ? (double?)null : Math.Round(_coordCheckFt * FT, 3),
                     toPlace = ok.Count, batches = (ok.Count + batch - 1) / batch, skipped,
                     sample = ok.Take(3).Select(o => new { index = o.idx, internalMm = o.pts.Select(p => new[] { Math.Round(p.X * FT, 1), Math.Round(p.Y * FT, 1), Math.Round(p.Z * FT, 1) }) }),
                     note = ok.Count > 1000 ? "數量很多，放置與重生會很慢" : null,

@@ -128,6 +128,29 @@ r = await c.callTool({ name: "revit_call_tool", arguments: { name: "revit_ungrou
 check("停用的工具在精簡模式也叫不到", r.isError === true && textOf(r).includes("沒有 revit_ungroup_groups"), textOf(r).slice(0, 120));
 await c.close();
 
+// ── 唯讀模式 ──
+fs.writeFileSync(path.join(cfgDir, "rules.json"), "\uFEFF" + JSON.stringify({ readOnly: true }), "utf8");
+c = await connect();
+names = (await c.listTools()).tools.map((t) => t.name);
+check("rules.json readOnly：寫入工具不在清單", !names.includes("revit_create_walls") && !names.includes("revit_delete_elements") && !names.includes("revit_modify_element"), `count=${names.length}`);
+check("rules.json readOnly：查詢、截圖、切換實例仍在", names.includes("revit_list_elements") && names.includes("revit_screenshot_view") && names.includes("revit_use_instance") && names.includes("revit_open_document"));
+await c.close();
+c = await connect({ REVIT_MCP_MODE: "meta" });
+names = (await c.listTools()).tools.map((t) => t.name);
+check("唯讀＋精簡模式：沒有 revit_call_tool", !names.includes("revit_call_tool") && names.includes("revit_call_read"), names.join(","));
+r = await c.callTool({ name: "revit_call_read", arguments: { name: "revit_create_walls", args: {} } });
+check("唯讀＋精簡模式：revit_call_read 叫不到寫入工具", r.isError === true, textOf(r).slice(0, 120));
+await c.close();
+fs.writeFileSync(path.join(cfgDir, "rules.json"), "{}", "utf8");
+c = await connect({ REVIT_MCP_READONLY: "1" });
+names = (await c.listTools()).tools.map((t) => t.name);
+check("REVIT_MCP_READONLY=1：寫入工具不在清單", !names.includes("revit_create_walls") && names.includes("revit_list_levels"));
+await c.close();
+c = await connect({ REVIT_MCP_READONLY: "0" });
+names = (await c.listTools()).tools.map((t) => t.name);
+check("REVIT_MCP_READONLY=0：環境變數優先，全部工具都在", names.includes("revit_create_walls"));
+await c.close();
+
 srv.close();
 fs.rmSync(appData, { recursive: true, force: true });
 console.log(`\n${pass} passed, ${fail} failed`);
