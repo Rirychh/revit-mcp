@@ -2,7 +2,7 @@
 // https://github.com/Rirychh/revit-mcp
 // SPDX-License-Identifier: MIT
 
-import { createHash } from "node:crypto";
+import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
@@ -18,7 +18,13 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
  *     - 同一組參數預檢時回報的數量（total、count、changes 清單…）
  *  3. 預檢結果需要確認時，回應最後附上確認碼；apply=true 時帶 confirm:"<碼>" 才執行。
  *     沒先預檢就直接 apply：自動先跑一次預檢、回報並附確認碼，模型不變。
- *  4. 確認碼綁定「工具＋參數內容」：參數改了就要重新預檢；30 分鐘失效。
+ *     沒有預檢參數（apply／dryRun）的破壞性工具：第一次呼叫不執行，只回報要做的事並附確認碼。
+ *  4. 確認碼綁定「工具＋參數內容＋這次預檢」：
+ *     - 用程式啟動時產生的隨機金鑰算 HMAC，從工具名稱與參數算不出來；
+ *     - 要先有同一組參數的預檢紀錄才認，參數改了就要重新預檢；
+ *     - 30 分鐘失效，用過一次就作廢；同一組參數連錯 5 次也作廢。
+ *  5. 破壞性工具的判斷：工具宣告的 destructiveHint（與 tools-manifest.json 的 destructive 一致，
+ *     verify_tools.mjs 會檢查），再加名稱比對作後備。
  *
  * 設定：%LOCALAPPDATA%\revit-mcp\rules.json
  *   "confirmThreshold": 50     // 0 = 不看數量
@@ -33,6 +39,9 @@ const SYNC = /sync_with_central/;
 const SKIP = new Set(["revit_list_instances", "revit_use_instance", "revit_toolsets",
   "revit_find_tools", "revit_describe_tool", "revit_call_read", "revit_call_tool"]);
 const TTL_MS = 30 * 60 * 1000;
+const MAX_TRIES = 5;
+/** 每次啟動重新產生；不寫入檔案，也不出現在任何回應裡。 */
+const SECRET = randomBytes(32);
 
 type Rules = { threshold: number; destructive: boolean; off: boolean };
 
@@ -52,8 +61,9 @@ function loadRules(): Rules {
 
 const RULES = loadRules();
 
-/** 預檢紀錄：fingerprint → 預檢回報的數量與時間。 */
-const previews = new Map<string, { n: number; deleted: number; at: number }>();
+/** 預檢紀錄：fingerprint → 預檢回報的數量、時間，以及這次預檢發出的確認碼。 */
+type Preview = { n: number; deleted: number; at: number; code?: string; tries: number };
+const previews = new Map<string, Preview>();
 
 function stable(v: unknown): string {
   if (Array.isArray(v)) return `[${v.map(stable).join(",")}]`;
@@ -74,7 +84,25 @@ function fingerprint(tool: string, args: Record<string, unknown>): string {
   return createHash("sha256").update(tool + "\n" + stable(strip(args))).digest("hex");
 }
 
-const codeOf = (fp: string) => fp.slice(0, 6);
+/** 發一組新的確認碼（8 碼 hex）：HMAC(隨機金鑰, fingerprint + 這次的隨機值)。 */
+function issueCode(fp: string, rec: Preview): string {
+  if (rec.code) return rec.code;
+  const nonce = randomBytes(16).toString("hex");
+  rec.code = createHmac("sha256", SECRET).update(fp + "\n" + nonce).digest("hex").slice(0, 8);
+  rec.tries = 0;
+  return rec.code;
+}
+
+/** 確認碼對得上：要有同一組參數的預檢紀錄、還沒過期、碼相同。對上就作廢（只能用一次）。 */
+function redeem(fp: string, confirm: unknown, now: number): boolean {
+  if (typeof confirm !== "string" || !confirm.trim()) return false;
+  const rec = previews.get(fp);
+  if (!rec?.code || now - rec.at > TTL_MS) return false;
+  const a = Buffer.from(confirm.trim().toLowerCase()), b = Buffer.from(rec.code);
+  if (a.length === b.length && timingSafeEqual(a, b)) { previews.delete(fp); return true; }
+  if (++rec.tries >= MAX_TRIES) rec.code = undefined;
+  return false;
+}
 
 // rows（表格列）、items 不算：表格大多數列可能對不到或沒變更，實際數量看預檢回報
 // sheets／sheetnumbers：revit_build_sheet_set、revit_align_viewports；instanceids：revit_edit_adaptive_points
@@ -175,12 +203,14 @@ function syncNote(): string {
     (file ? `\n本機寫入稽核紀錄：${file}（今天 apply 寫入 ${today} 筆），同步前可先核對。` : "");
 }
 
-function hold(fp: string, tool: string, why: string[], preview?: any): any {
-  const code = codeOf(fp);
+function hold(code: string, tool: string, why: string[], preview?: any, noPreview = false): any {
   const msg =
     `⏸ 需要使用者確認才能執行（${why.join("；")}）。模型沒有變更。` +
     (SYNC.test(tool) ? syncNote() : "") +
-    `\n請先把上面的預檢結果給使用者看，取得同意後再呼叫一次同樣的參數，加 apply=true 與 confirm:"${code}"。`;
+    (noPreview
+      ? `\n這支工具沒有預檢模式：請先把要做的事（工具與參數）說給使用者聽，取得同意後再用同樣的參數呼叫一次，加 confirm:"${code}"。`
+      : `\n請先把上面的預檢結果給使用者看，取得同意後再呼叫一次同樣的參數，加 apply=true 與 confirm:"${code}"。`) +
+    `\n確認碼 30 分鐘內有效、只能用一次。`;
   const content = [...(preview?.content ?? []), { type: "text", text: msg }];
   return { ...(preview ?? {}), content, isError: false };
 }
@@ -198,7 +228,9 @@ export function installConfirmGuard(server: McpServer): void {
       return inner(name, config, cb);
 
     const keys = schemaKeysOf(config.inputSchema);
-    const destructive = RULES.destructive && DESTRUCTIVE.test(name);
+    const destructive = RULES.destructive &&
+      (config?.annotations?.destructiveHint === true || DESTRUCTIVE.test(name));
+    const hasPreview = keys.has("apply") || keys.has("dryRun");
     const confirmField = z.string().optional()
       .describe("確認碼：大量或破壞性修改的預檢結果會給一組碼，使用者同意後 apply=true 時帶上");
     const inputSchema = typeof config.inputSchema.extend === "function"
@@ -211,28 +243,32 @@ export function installConfirmGuard(server: McpServer): void {
       const now = Date.now();
       for (const [k, v] of previews) if (now - v.at > TTL_MS) previews.delete(k);
 
+      // 沒有預檢參數的破壞性工具：每次呼叫都算執行。
+      const applying = isApply(rest) || (!hasPreview && destructive);
+
       // 預檢：照常執行，記下數量；需要確認時在結果後附確認碼。
-      if (!isApply(rest)) {
+      if (!applying) {
         const res = await cb(rest, extra);
         if (isPreview(rest) && !res?.isError) {
           const rc = resultCount(res);
           const n = Math.max(rc.n, argCount(rest));
-          previews.set(fp, { n, deleted: rc.deleted, at: now });
+          const rec: Preview = { n, deleted: rc.deleted, at: now, tries: 0 };
+          previews.set(fp, rec);
           const why = reasons(n, rc.deleted);
           if (why.length)
             return { ...res, content: [...(res?.content ?? []), { type: "text", text:
               `需要使用者確認（${why.join("；")}）。` + (SYNC.test(name) ? syncNote() : "") +
-              `\n使用者同意後，用同樣參數加 apply=true 與 confirm:"${codeOf(fp)}" 執行。` }] };
+              `\n使用者同意後，用同樣參數加 apply=true 與 confirm:"${issueCode(fp, rec)}" 執行（30 分鐘內有效、只能用一次）。` }] };
         }
         return res;
       }
 
-      // 執行：確認碼對得上就放行。
-      if (typeof confirm === "string" && confirm.trim().toLowerCase() === codeOf(fp)) return cb(rest, extra);
+      // 執行：確認碼要對上這次預檢發出的碼。
+      if (redeem(fp, confirm, now)) return cb(rest, extra);
 
-      const seen = previews.get(fp);
+      let rec = previews.get(fp);
       let n = argCount(rest), deleted = 0, preview: any;
-      if (seen) { n = Math.max(n, seen.n); deleted = seen.deleted; }
+      if (rec) { n = Math.max(n, rec.n); deleted = rec.deleted; }
       else if (destructive || RULES.threshold > 0) {
         const pa = previewArgs(keys, rest);
         if (pa) {
@@ -240,20 +276,22 @@ export function installConfirmGuard(server: McpServer): void {
           if (preview?.isError) return preview;
           const rc = resultCount(preview);
           n = Math.max(n, rc.n); deleted = rc.deleted;
-          previews.set(fp, { n, deleted, at: now });
         }
+        rec = { n, deleted, at: now, tries: 0 };
+        previews.set(fp, rec);
       }
       const why = reasons(n, deleted);
       if (!why.length) return cb(rest, extra);
+      if (!rec) { rec = { n, deleted, at: now, tries: 0 }; previews.set(fp, rec); }
       if (typeof confirm === "string" && confirm.trim())
-        why.push(`確認碼 "${confirm}" 對不上（參數有改過就要重新預檢）`);
-      return hold(fp, name, why, preview);
+        why.push(`確認碼 "${confirm}" 對不上、已過期或已用過（參數有改過就要重新預檢）`);
+      return hold(issueCode(fp, rec), name, why, preview, !hasPreview);
     };
 
     function reasons(n: number, deleted: number): string[] {
       const why: string[] = [];
-      if (destructive) why.push(SYNC.test(name) ? "同步中央" : "刪除／取代類工具");
-      else if (deleted > 0) why.push(`會刪除 ${deleted} 個元件`);
+      if (destructive) why.push(SYNC.test(name) ? "同步中央" : "破壞性工具（刪除、取代、清除或覆蓋檔案）");
+      if (deleted > 0) why.push(`會刪除 ${deleted} 個元件`);
       if (RULES.threshold > 0 && n > RULES.threshold) why.push(`影響約 ${n} 個元件，超過門檻 ${RULES.threshold}`);
       return why;
     }

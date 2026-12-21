@@ -62,7 +62,7 @@ Args:
         overwrite:          z.boolean().default(true),
         openAfterSave:      z.boolean().default(true),
       }).strict(),
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
     },
     async (params) => {
       try {

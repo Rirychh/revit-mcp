@@ -74,7 +74,7 @@ await c.connect(t);
 let pass = 0, fail = 0;
 const check = (name, ok, detail = "") => { ok ? pass++ : fail++; console.log(`  ${ok ? "PASS" : "FAIL"}  ${name}${ok || !detail ? "" : `\n        ${detail}`}`); };
 const textOf = (r) => (r.content ?? []).map((x) => x.text).join("\n");
-const codeIn = (r) => textOf(r).match(/confirm:"([0-9a-f]{6})"/)?.[1];
+const codeIn = (r) => textOf(r).match(/confirm:"([0-9a-f]{8})"/)?.[1];
 const applied = () => received.filter((x) => x.body.apply === true);
 
 const tools = new Map((await c.listTools()).tools.map((x) => [x.name, x]));
@@ -119,7 +119,8 @@ await passes("place_adaptive 2 個", "revit_place_adaptive",
 await gated("edit_adaptive_points 60 個（instanceIds）", "revit_edit_adaptive_points",
   { instanceIds: Array.from({ length: 60 }, (_, i) => i + 1), moves: [{ index: 0, dzMm: 10 }] }, "影響約 60 個元件");
 await gated("resolve_warnings unplaced-rooms 刪 2 間", "revit_resolve_warnings", { kinds: ["unplaced-rooms"] }, "會刪除 2 個元件");
-await passes("export_sheet_set 3 張", "revit_export_sheet_set", { select: { numbers: ["A1", "A2", "A3"] }, root: "C:\\out" });
+// export_sheet_set 會覆蓋同名檔，manifest 標 destructive：張數少也要確認碼
+await gated("export_sheet_set 3 張（破壞性）", "revit_export_sheet_set", { select: { numbers: ["A1", "A2", "A3"] }, root: "C:\\out" }, "破壞性工具");
 // 實測抓到：60 張匯出沒被擋（sheetCount 沒被算進影響數量）
 await gated("export_sheet_set 60 張（sheetCount）", "revit_export_sheet_set",
   { select: { numbers: Array.from({ length: 60 }, (_, i) => `G${i + 1}`) }, root: "C:\\out" }, "影響約 60 個元件");

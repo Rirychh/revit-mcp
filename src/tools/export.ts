@@ -20,7 +20,7 @@ Args:
       inputSchema: z.object({
         outputPath: z.string().optional().describe("Full output file path (optional)"),
       }).strict(),
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
     },
     async ({ outputPath }) => {
       try {
@@ -55,7 +55,7 @@ Args:
         outputPath: z.string().optional().describe("Output directory path"),
         viewIds:    z.array(z.number().int()).optional().describe("Specific schedule view IDs to export"),
       }).strict(),
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
     },
     async ({ outputPath, viewIds }) => {
       try {

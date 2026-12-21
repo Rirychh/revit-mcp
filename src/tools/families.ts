@@ -161,7 +161,7 @@ Args:
         dimensions:      z.array(dimSchema).default([]),
         types:           z.array(typeSchema).default([]),
       }).strict(),
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
     async (args) => {
       try {
