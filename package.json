@@ -12,7 +12,7 @@
     "cli": "node dist/cli.js",
     "dev": "tsx watch src/index.ts",
     "build": "tsc",
-    "test": "npm run build && node verify_tools.mjs && node test_target_guard.mjs && node test_guards.mjs && node test_filled_region_tools.mjs && node test_file_tools.mjs && node test_timing.mjs && node eval/run_eval.mjs --selftest && node schema_budget.mjs",
+    "test": "npm run build && node verify_tools.mjs && node test_target_guard.mjs && node test_guards.mjs && node test_filled_region_tools.mjs && node test_file_tools.mjs && node test_timing.mjs && node test_confirm_new_tools.mjs && node test_confirm_security.mjs && node eval/run_eval.mjs --selftest && node schema_budget.mjs",
     "budget": "node schema_budget.mjs",
     "eval": "node eval/run_eval.mjs",
     "clean": "rm -rf dist"

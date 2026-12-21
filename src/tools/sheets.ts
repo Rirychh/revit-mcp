@@ -93,7 +93,7 @@ Args:
       sheetNumbers: z.array(z.string()).min(1), folder: z.string(),
       separator: z.string().default("_"), overwrite: z.boolean().default(false),
       apply: z.boolean().default(false),
-    }).strict(), annotations: W,
+    }).strict(), annotations: { ...W, destructiveHint: true },
   }, async (a) => { try { return ok(await revitRequest<Any>("post", "/sheets/export-pdf", undefined, a, 30 * 60 * 1000)); } catch (e) { return err(e); } });
 
   server.registerTool("revit_write_revision_notes", {

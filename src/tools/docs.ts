@@ -361,7 +361,7 @@ Instances land in the currently active design option.`,
       replace: z.boolean().default(true),
       apply: applyArg,
     }).strict(),
-    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
   }, async (a) => {
     try { return txt(await legacyRequest("post", "/mass/boxes", a, LONG)); } catch (e) { return err(e); }
   });

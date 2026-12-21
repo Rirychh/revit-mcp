@@ -130,7 +130,12 @@ for (const [name, d] of declared) {
   // 唯讀旗標
   if (Boolean(t.annotations?.readOnlyHint) !== Boolean(d.readOnly))
     shapeWrong.push(`${name}: readOnlyHint=${t.annotations?.readOnlyHint} 與 manifest readOnly=${d.readOnly} 不符`);
-  if (d.destructive && !t.annotations?.destructiveHint)
+}
+
+// ── 破壞性旗標：所有工具都查（含手寫的 55 支）。confirmGuard 靠 destructiveHint 決定要不要確認碼。──
+for (const [name, d] of declared) {
+  const t = live.get(name);
+  if (t && d.destructive && !t.annotations?.destructiveHint)
     shapeWrong.push(`${name}: manifest destructive=true 但沒有標 destructiveHint`);
 }
 
