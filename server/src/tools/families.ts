@@ -44,7 +44,7 @@ const elementSchema = z.object({
   typeParam:    z.string().optional().describe("nested: familyType parameter that drives this instance's type"),
   visibleParam: z.string().optional().describe("yes/no parameter that drives visibility"),
   showEdges:    z.boolean().optional().describe("regions: keep boundary lines (default false = invisible)"),
-  paramMap:     z.record(z.string()).optional().describe("nested: {nestedInstanceParam: hostParam} associations, e.g. {\"代號\":\"代號1\"}"),
+  paramMap:     z.record(z.string(), z.string()).optional().describe("nested: {nestedInstanceParam: hostParam} associations, e.g. {\"代號\":\"代號1\"}"),
   source:              z.string().optional().describe("label: .rfa that already contains a label (API cannot create labels)"),
   sourceProjectFamily: z.string().optional().describe("label: name of a family loaded in the active project to copy the label from"),
   sourceLabelText:     z.string().optional().describe("label: pick the label whose sample text matches"),

@@ -187,7 +187,7 @@ export function installMetaMode(server: McpServer): void {
   };
   const callSchema = z.object({
     name: z.string().regex(/^revit_[a-z0-9_]+$/).describe("工具名稱"),
-    args: z.record(z.unknown()).optional().describe("該工具自己的參數（名稱照 revit_describe_tool）"),
+    args: z.record(z.string(), z.unknown()).optional().describe("該工具自己的參數（名稱照 revit_describe_tool）"),
   }).strict();
 
   register("revit_call_read", {

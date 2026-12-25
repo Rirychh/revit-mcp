@@ -207,7 +207,7 @@ Args:
         x:           z.number().default(0).describe("X coordinate in mm"),
         y:           z.number().default(0).describe("Y coordinate in mm"),
         z:           z.number().default(0).describe("Z coordinate in mm"),
-        parameters:  z.record(z.string()).optional().describe("Parameter name → value pairs"),
+        parameters:  z.record(z.string(), z.string()).optional().describe("Parameter name → value pairs"),
         apply: applyArg,
       }).strict(),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
@@ -238,7 +238,7 @@ Args:
   - parameters (object): Parameter name → new value (as string) pairs`,
       inputSchema: z.object({
         elementId:  z.number().int().describe("Revit Element ID to modify"),
-        parameters: z.record(z.string()).describe("Parameter name → value to set"),
+        parameters: z.record(z.string(), z.string()).describe("Parameter name → value to set"),
         apply: applyArg,
       }).strict(),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
