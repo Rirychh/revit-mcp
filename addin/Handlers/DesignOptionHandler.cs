@@ -98,9 +98,46 @@ namespace RevitMcpAddin.Handlers
                 var id = ElementIdCompat.NewId(i);
                 if (doc.GetElement(id) != null) ok.Add(id); else missing.Add(i);
             }
+            // 先切到要看的視圖：viewId 指定，或元件都屬於同一個視圖（詳圖元件、填滿區域…）時用那個視圖。
+            // 不用 ShowElements：元件在目前視圖看不到時，Revit 會跳「搜尋已關閉的視圖」對話框，工具卡到逾時。
+            string? viewNote = null; bool zoomed = false;
+            View? target = null;
+            if (req.ViewId is long vid && vid > 0)
+            {
+                target = doc.GetElement(ElementIdCompat.NewId(vid)) as View;
+                if (target == null || target.IsTemplate) viewNote = $"找不到視圖 {vid}，留在目前視圖";
+            }
+            else if (req.Zoom && ok.Count > 0)
+            {
+                var owners = ok.Select(i => doc.GetElement(i)?.OwnerViewId ?? ElementId.InvalidElementId).Distinct().ToList();
+                if (owners.Count == 1 && owners[0] != ElementId.InvalidElementId) target = doc.GetElement(owners[0]) as View;
+            }
+            if (target != null && uidoc.ActiveView?.Id != target.Id)
+            {
+                try { uidoc.ActiveView = target; viewNote = $"已開啟視圖「{target.Name}」"; }
+                catch (Exception ex) { viewNote = $"無法開啟視圖「{target.Name}」：{ex.Message.Split('\n')[0]}"; }
+            }
             uidoc.Selection.SetElementIds(ok);
-            if (req.Zoom && ok.Count > 0) { try { uidoc.ShowElements(ok); } catch { } }
-            return Ok(new { document = doc.Title, selected = ok.Count, missing });
+            if (req.Zoom && ok.Count > 0)
+            {
+                try
+                {
+                    var av = uidoc.ActiveView;
+                    XYZ? mn = null, mx = null;
+                    foreach (var i in ok)
+                    {
+                        var bb = doc.GetElement(i)?.get_BoundingBox(av);
+                        if (bb == null) continue;
+                        mn = mn == null ? bb.Min : new XYZ(Math.Min(mn.X, bb.Min.X), Math.Min(mn.Y, bb.Min.Y), Math.Min(mn.Z, bb.Min.Z));
+                        mx = mx == null ? bb.Max : new XYZ(Math.Max(mx.X, bb.Max.X), Math.Max(mx.Y, bb.Max.Y), Math.Max(mx.Z, bb.Max.Z));
+                    }
+                    var uiv = uidoc.GetOpenUIViews().FirstOrDefault(u => u.ViewId == av.Id);
+                    if (mn != null && mx != null && uiv != null) { uiv.ZoomAndCenterRectangle(mn, mx); zoomed = true; }
+                    else viewNote = (viewNote == null ? "" : viewNote + "；") + "元件在目前視圖裡看不到，沒有縮放（可給 viewId 指定要開的視圖）";
+                }
+                catch (Exception ex) { viewNote = (viewNote == null ? "" : viewNote + "；") + "縮放失敗：" + ex.Message.Split('\n')[0]; }
+            }
+            return Ok(new { document = doc.Title, selected = ok.Count, missing, activeView = uidoc.ActiveView?.Name, zoomed, note = viewNote });
         }
 
         /// <summary>
@@ -193,6 +230,7 @@ namespace RevitMcpAddin.Handlers
             [JsonProperty("document")] public string? Document { get; set; }
             [JsonProperty("elementIds")] public List<long>? Ids { get; set; }
             [JsonProperty("zoom")] public bool Zoom { get; set; } = false;
+            [JsonProperty("viewId")] public long? ViewId { get; set; }
         }
     }
 }

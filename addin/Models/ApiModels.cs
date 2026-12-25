@@ -377,6 +377,7 @@ namespace RevitMcpAddin.Models
         [JsonProperty("references")]    public List<DimensionRefDto> References   { get; set; } = new();
         [JsonProperty("skipped")]       public List<SkippedDto>     Skipped       { get; set; } = new();
         [JsonProperty("dimensionType")] public string               DimensionType { get; set; } = "";
+        [JsonProperty("dimensionTypeRule")] public string           DimensionTypeRule { get; set; } = "";
     }
 
     // ── 視圖裁切範圍 ──────────────────────────────────────

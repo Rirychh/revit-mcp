@@ -147,8 +147,9 @@ namespace RevitMcpAddin.Handlers
         private static readonly HashSet<string> LegacyWriters = new HashSet<string>(StringComparer.Ordinal)
         {
             "revit_create_element", "revit_modify_element", "revit_create_view",
-            "revit_create_levels", "revit_create_walls", "revit_create_floors", "revit_create_columns",
+            "revit_create_levels", "revit_create_floors", "revit_create_columns",
             "revit_mass_boxes", "revit_link_cad", "revit_move_link",
+            // revit_create_walls 自己處理 apply（預檢要回報每面牆的頂部約束），不在這裡攔
         };
 
         /// <summary>會「就地修改指定元件」的工具，以及請求裡放元件 id 的欄位。</summary>

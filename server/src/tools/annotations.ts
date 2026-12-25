@@ -242,7 +242,9 @@ Args:
   - direction: "horizontal" | "vertical" (in view coordinates)
   - offsetMm (number): distance from the elements' outer edge to the dimension line, default 500
   - side: "auto" | "top" | "bottom" | "left" | "right" — which side to put the line on
-  - dimensionTypeName (string, optional): dimension style name; omitted = view default
+  - dimensionTypeName (string, optional): linear dimension type name (exact or partial match).
+    Omitted = picked automatically: most-used type in this view → most-used in other views of the
+    same scale → naming.json dimensionTypes by scale → Revit default. The result says which rule applied.
   - apply (boolean): false = dry run (default), true = write to model`,
       inputSchema: z.object({
         viewId:            z.number().int().describe("Revit View Element ID"),
@@ -250,7 +252,7 @@ Args:
         direction:         z.enum(["horizontal", "vertical"]).default("horizontal"),
         offsetMm:          z.number().default(500).describe("Dimension line offset from elements, mm"),
         side:              z.enum(["auto", "top", "bottom", "left", "right"]).default("auto"),
-        dimensionTypeName: z.string().optional().describe("Dimension style name"),
+        dimensionTypeName: z.string().optional().describe("線性尺寸類型（可部分符合）；省略＝自動判定：這張視圖既有尺寸最常用的 → 同比例其他視圖最常用的 → naming.json 的 dimensionTypes → Revit 預設"),
         apply:             z.boolean().default(false).describe("false = dry run, true = write to model"),
       }).strict(),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
@@ -263,7 +265,7 @@ Args:
           : `🔍 乾跑：**${r.viewName}** 預計建立尺寸鏈（尚未寫入模型）`;
         const text = [
           head,
-          `- 方向：${r.direction}　型式：${r.dimensionType}`,
+          `- 方向：${r.direction}　型式：${r.dimensionType}${r.dimensionTypeRule ? `（${r.dimensionTypeRule}）` : ""}`,
           `- 分段 ${r.segmentCount} 段：${r.segmentsMm.join(" / ")} mm`,
           r.references.length ? "\n參考：" : null,
           ...r.references.map(f =>

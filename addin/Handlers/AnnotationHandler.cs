@@ -439,16 +439,11 @@ namespace RevitMcpAddin.Handlers
                 result.SegmentsMm.Add(Math.Round((uniq[i].Pos - uniq[i - 1].Pos) * FT, 1));
             result.SegmentCount = uniq.Count - 1;
 
-            DimensionType? dimType = null;
-            if (!string.IsNullOrEmpty(req.DimensionTypeName))
-            {
-                dimType = new FilteredElementCollector(_doc)
-                    .OfClass(typeof(DimensionType)).Cast<DimensionType>()
-                    .FirstOrDefault(t => t.Name == req.DimensionTypeName);
-                if (dimType == null)
-                    return Fail<DimensionResult>($"找不到尺寸型式 '{req.DimensionTypeName}'。");
-            }
-            result.DimensionType = dimType?.Name ?? "(視圖預設)";
+            DimensionType? dimType; string dimRule;
+            try { (dimType, dimRule) = DimTypePicker.Pick(_doc, view, req.DimensionTypeName); }
+            catch (ArgumentException ex) { return Fail<DimensionResult>(ex.Message); }
+            result.DimensionType = dimType?.Name ?? "(Revit 預設)";
+            result.DimensionTypeRule = dimRule;
 
             // 尺寸線擺放位置：取所有元件在視圖內的外緣，往外推 offsetMm
             double pMin = double.MaxValue, pMax = double.MinValue;
