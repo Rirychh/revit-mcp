@@ -8,8 +8,9 @@
 #   發出紀錄：issued.csv；撤銷名單：revoked.json（簽章，放 NAS 供 add-in 讀取）
 # 用法：
 #   雙擊「授權管理.bat」→ 互動選單
-#   或：授權管理.ps1 -Action init|issue|revoke|list|config|export|import|pubkey
+#   或：授權管理.ps1 -Action init|issue|revoke|list|config|export|import|pubkey|signrelease
 #       -Request <申請碼> -Name <姓名> -Months 12 -LicenseId <id> -RevokedPath <UNC>
+#       -File <RevitMCP安裝包_v版本.zip>（signrelease：在旁邊產生 .zip.sig，供自動更新驗證）
 # ============================================================
 param(
     [string]$Action = "",
@@ -19,7 +20,8 @@ param(
     [string]$LicenseId = "",
     [string]$RevokedPath = "",
     [string]$BackupFile = "",
-    [string]$Password = ""
+    [string]$Password = "",
+    [string]$File = ""
 )
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Security
@@ -184,6 +186,23 @@ function Do-Import {
     Write-Output "已匯入金鑰。"
 }
 
+# 安裝包簽章：<zip>.sig，格式同 revoked.json（payload＋sig）。
+# payload = { v, kind="revitmcp-release", file, version, size, sha256 }；同事端 autoUpdate 驗過才會更新。
+function Do-SignRelease {
+    if ($File -eq "") { $script:File = Read-Host "安裝包 zip 的完整路徑" }
+    $zip = (Resolve-Path -LiteralPath $File).Path
+    $name = Split-Path $zip -Leaf
+    if ($name -match '_v(\d+\.\d+\.\d+)\.zip$') { $ver = $Matches[1] } else { throw "檔名要是 RevitMCP安裝包_v<版本>.zip（例如 _v1.12.0.zip）" }
+    $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLower()
+    $size = (Get-Item -LiteralPath $zip).Length
+    $payload = [ordered]@{ v = 1; kind = "revitmcp-release"; file = $name; version = $ver; size = $size; sha256 = $hash }
+    $p64 = B64U ($Utf8.GetBytes(($payload | ConvertTo-Json -Compress)))
+    $doc = [ordered]@{ payload = $p64; sig = (Sign $p64) } | ConvertTo-Json -Compress
+    [IO.File]::WriteAllText("$zip.sig", $doc, $Utf8)
+    Write-Output "已簽章：$name.sig（v$ver，SHA-256 $hash）"
+    Write-Output "放到分享區時，zip 與 .sig 要一起放；只有 zip 的話同事端不會更新。"
+}
+
 function Menu {
     $script:Interactive = $true
     while ($true) {
@@ -196,13 +215,15 @@ function Menu {
         Write-Output " 5. 設定 NAS 撤銷名單位置"
         Write-Output " 6. 匯出金鑰備份（加密）"
         Write-Output " 7. 由備份匯入金鑰"
+        Write-Output " 8. 安裝包簽章（自動更新用）"
         Write-Output " 0. 離開"
         $c = Read-Host "選擇"
         try {
             switch ($c) {
                 "1" { Do-Init } "2" { $script:Request = ""; $script:Name = ""; Do-Issue } "3" { $script:LicenseId = ""; Do-Revoke }
                 "4" { Do-List } "5" { $script:RevokedPath = ""; Do-Config } "6" { $script:BackupFile = ""; $script:Password = ""; Do-Export }
-                "7" { $script:BackupFile = ""; $script:Password = ""; Do-Import } "0" { return }
+                "7" { $script:BackupFile = ""; $script:Password = ""; Do-Import }
+                "8" { $script:File = ""; Do-SignRelease } "0" { return }
             }
         } catch { Write-Output ("[錯誤] " + $_.Exception.Message) }
     }
@@ -210,5 +231,5 @@ function Menu {
 
 switch ($Action) {
     "init" { Do-Init } "issue" { Do-Issue } "revoke" { Do-Revoke } "list" { Do-List } "config" { Do-Config }
-    "export" { Do-Export } "import" { Do-Import } "pubkey" { Do-PubKey } default { Menu }
+    "export" { Do-Export } "import" { Do-Import } "pubkey" { Do-PubKey } "signrelease" { Do-SignRelease } default { Menu }
 }

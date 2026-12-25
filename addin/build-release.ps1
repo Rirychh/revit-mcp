@@ -6,6 +6,7 @@
 # 產出同仁用安裝包：installer\out\RevitMCP安裝包_v<版本>.zip
 #   1) 編譯 add-in 2022–2027   2) 編譯 MCP server（TS）
 #   3) 組裝 payload（add-in、server＋正式相依套件、隨附 node.exe）  4) 打包 zip
+#   5) 有發行者金鑰時，用授權管理工具簽章，產生 <zip>.sig（同事端自動更新只接受簽過的安裝包）
 # 用法：powershell -ExecutionPolicy Bypass -File build-release.ps1 [-SkipBuild]
 # ============================================================
 param([switch]$SkipBuild)
@@ -49,6 +50,11 @@ Copy-Item (Join-Path $tsRepo "package.json"), (Join-Path $tsRepo "package-lock.j
 Get-ChildItem (Join-Path $mcp "dist") -Recurse -Include *.map, *.d.ts | Remove-Item -Force
 Push-Location $mcp; try { & npm.cmd ci --omit=dev --no-audit --no-fund --loglevel=error; if ($LASTEXITCODE -ne 0) { throw "npm ci 失敗" } } finally { Pop-Location }
 
+# 自動更新公鑰：同事端 autoUpdate 用它驗證之後的安裝包（server\update-key.txt）
+$pubKey = Join-Path $root "license-tool\public-key.txt"
+if (Test-Path $pubKey) { Copy-Item $pubKey (Join-Path $mcp "update-key.txt") -Force }
+else { Write-Warning "找不到 license-tool\public-key.txt：這個安裝包不帶更新公鑰，裝了它的同事之後不會自動更新。" }
+
 # 隨附 Node.js（同仁不必另外安裝）
 New-Item -ItemType Directory -Force (Join-Path $payload "node") | Out-Null
 Copy-Item (Get-Command node.exe).Source (Join-Path $payload "node\node.exe")
@@ -78,4 +84,19 @@ $python = @("C:\Python314\python.exe", "C:\Python313\python.exe") | Where-Object
 if (-not $python) { $python = (Get-Command python).Source }
 & $python $pyFile $stage $zip
 if ($LASTEXITCODE -ne 0) { throw "打包失敗" }
+
+# 簽章（只在發行者電腦：私鑰受 DPAPI 保護，只有建立金鑰的 Windows 帳號解得開）
+$issuerKey = Join-Path $env:APPDATA "Rirychh\RevitMCP-Issuer\issuer.key"
+if ((Test-Path $issuerKey) -and (Test-Path $pubKey)) {
+    & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root "license-tool\授權管理.ps1") -Action signrelease -File $zip
+    if ($LASTEXITCODE -ne 0) { throw "安裝包簽章失敗" }
+    # 用同事端同一段驗證程式再驗一次（server 有 scripts\verify_release.mjs 時）
+    $chk = Join-Path $tsRepo "scripts\verify_release.mjs"
+    if (Test-Path $chk) {
+        & node $chk $zip $pubKey
+        if ($LASTEXITCODE -ne 0) { throw "簽章自我檢查失敗，不要發布這個安裝包" }
+    }
+} else {
+    Write-Warning "沒有發行者金鑰或公鑰，未產生 .sig；已啟用驗證的同事端不會更新到這個版本。"
+}
 Write-Output "完成：$zip"
