@@ -18,7 +18,8 @@ namespace RevitMcpAddin.Handlers
     /// {
     ///   "disabledTools": ["revit_ungroup_groups"],   停用的工具（MCP 與 Revit 內對話面板都擋）
     ///   "legacyPreview": true,                       早期建模工具沒帶 apply=true 時只預檢
-    ///   "checkOwnership": true                       工作共用模型：元件被別人借用時先擋下
+    ///   "checkOwnership": true,                      工作共用模型：元件被別人借用時先擋下
+    ///   "readOnly": false                            唯讀模式：擋下所有會改模型或寫檔的請求（預檢照常）
     /// }
     /// 檔案修改後下次呼叫即生效（依修改時間重讀）。MCP server 端只在啟動時讀 disabledTools
     /// 來決定工具清單，所以改了 disabledTools 之後要重開 MCP 客戶端才會從清單消失；
@@ -62,6 +63,7 @@ namespace RevitMcpAddin.Handlers
 
         public static bool LegacyPreview => Flag("legacyPreview", true);
         public static bool CheckOwnership => Flag("checkOwnership", true);
+        public static bool ReadOnly => Flag("readOnly", false);
     }
 
     /// <summary>
@@ -75,6 +77,7 @@ namespace RevitMcpAddin.Handlers
         {
             public string Name = "", Method = "";
             public bool ReadOnly;
+            public bool HasApply, HasDryRun;
             public Regex Pattern = new Regex("^$");
         }
 
@@ -91,12 +94,15 @@ namespace RevitMcpAddin.Handlers
                 foreach (var t in ((JArray)Ai.RevitTools.Manifest()["tools"]!).Cast<JObject>())
                 {
                     var route = t["route"]!.ToString();
+                    var props = t["input_schema"]?["properties"] as JObject;
                     var rx = "^" + Regex.Replace(Regex.Escape(route), @"\\\{[^}]+\}", "[^/]+") + "$";
                     list.Add(new ToolRef
                     {
                         Name = t["name"]!.ToString(),
                         Method = t["method"]!.ToString().ToUpperInvariant(),
                         ReadOnly = (bool?)t["readOnly"] ?? false,
+                        HasApply = props?["apply"] != null,
+                        HasDryRun = props?["dryRun"] != null,
                         Pattern = new Regex(rx, RegexOptions.CultureInvariant),
                     });
                 }
@@ -179,7 +185,19 @@ namespace RevitMcpAddin.Handlers
 
             JObject req;
             try { req = string.IsNullOrWhiteSpace(body) ? new JObject() : JObject.Parse(body); }
-            catch { return null; }   // 內容不是 JSON 物件：交給 Handler 自己回報格式錯誤
+            catch
+            {
+                // 內容不是 JSON 物件：交給 Handler 自己回報格式錯誤（唯讀模式下會改模型的工具直接擋）
+                if (Rules.ReadOnly && IsWriteTool(tool) && !ReadOnlyAllowed.Contains(tool))
+                    return ReadOnlyFail(tool, "會改模型");
+                return null;
+            }
+
+            if (Rules.ReadOnly)
+            {
+                var why = ReadOnlyBlock(Find(method, path)!, req);
+                if (why != null) return ReadOnlyFail(tool, why);
+            }
 
             var doc = uiApp.ActiveUIDocument?.Document;
 
@@ -194,6 +212,47 @@ namespace RevitMcpAddin.Handlers
 
             return null;
         }
+
+        /// <summary>
+        /// 唯讀模式仍放行的寫入類工具：只切換或開啟文件、改選取、輸出暫存截圖，或整批回滾，不改模型內容。
+        /// </summary>
+        private static readonly HashSet<string> ReadOnlyAllowed = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "revit_open_document", "revit_activate_document", "revit_select_elements",
+            "revit_screenshot_view", "revit_labeled_snapshot",
+        };
+
+        /// <summary>唯讀工具裡會把結果寫到指定路徑的參數；唯讀模式下有給就擋。</summary>
+        private static readonly string[] OutputPathKeys = { "csvPath", "folder", "outputPath", "outputDir", "outputFolder", "savePath" };
+
+        /// <summary>唯讀模式：回 null＝放行；回字串＝擋下的原因。預檢（apply 不是 true、dryRun 不是 false）照常放行。</summary>
+        private static string? ReadOnlyBlock(ToolRef t, JObject req)
+        {
+            if (t.ReadOnly)
+            {
+                foreach (var k in OutputPathKeys)
+                    if (req[k] is JToken v && v.Type == JTokenType.String && !string.IsNullOrWhiteSpace((string?)v))
+                        return $"會寫檔到 {k} 指定的路徑";
+                return null;
+            }
+            if (ReadOnlyAllowed.Contains(t.Name)) return null;
+            if (t.HasApply)
+            {
+                bool apply = req["apply"]?.Type == JTokenType.Boolean && (bool)req["apply"]!;
+                // 早期建模工具在 legacyPreview 關閉時，沒帶 apply 也會寫入
+                if (LegacyWriters.Contains(t.Name) && !Rules.LegacyPreview && req["apply"] == null) apply = true;
+                return apply ? "apply=true 會改模型" : null;
+            }
+            if (t.HasDryRun)
+            {
+                bool dry = req["dryRun"]?.Type != JTokenType.Boolean || (bool)req["dryRun"]!;
+                return dry ? null : "dryRun=false 會改模型";
+            }
+            return "會改模型或寫檔，且沒有預檢模式";
+        }
+
+        private static string ReadOnlyFail(string tool, string why) =>
+            PortUtil.Fail($"唯讀模式：{tool} {why}，已擋下。要解除請把 {Rules.FilePath} 的 readOnly 改成 false。");
 
         /// <summary>
         /// POST /preflight：{ method, path, body }。只給早期建模工具用，回報「會做什麼」而不執行。

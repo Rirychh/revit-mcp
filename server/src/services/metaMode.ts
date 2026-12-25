@@ -8,6 +8,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { normalizeObjectSchema, safeParseAsync, getParseErrorMessage } from "@modelcontextprotocol/sdk/server/zod-compat.js";
 import { toJsonSchemaCompat } from "@modelcontextprotocol/sdk/server/zod-json-schema-compat.js";
 import { z } from "zod";
+import { readReadOnly } from "./disabledTools.js";
 /** 公開版沒有工具分組（toolsets），group 篩選與分組標示一律略過。 */
 const toolGroupOf = (_name: string): string | undefined => undefined;
 
@@ -197,7 +198,8 @@ export function installMetaMode(server: McpServer): void {
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   }, call(true));
 
-  register("revit_call_tool", {
+  // 唯讀模式（disabledTools.ts）：不提供會改模型的呼叫入口
+  if (!readReadOnly()) register("revit_call_tool", {
     title: "Call any Revit tool (may modify the model)",
     description:
       "精簡模式：呼叫任何 revit_* 工具，包含會改模型的。會改模型的工具照舊預設只預檢：先 apply=false（或 dryRun=true）看回報，確認後再 apply=true。" +

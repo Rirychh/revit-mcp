@@ -44,6 +44,13 @@ $rc = Run-Installer "install"
 $prog = Get-Content (Join-Path $env:TEMP "revitmcp_progress.txt") -Encoding Unicode
 Check "安裝結束碼 0 且回報 DONE" ($rc -eq 0 -and ($prog -match "^DONE\|")) "rc=$rc progress=$($prog -join ' / ')"
 
+$rules = Join-Path $root "Local\revit-mcp\rules.json"
+Check "沒有 rules.json 時預設精簡模式" ((Test-Path $rules) -and ((Get-Content $rules -Raw | ConvertFrom-Json).mode -eq "meta"))
+[IO.File]::WriteAllText($rules, '{ "mode": "full", "checkOwnership": false }', (New-Object Text.UTF8Encoding($false)))
+$rc = Run-Installer "install"
+$r2 = Get-Content $rules -Raw | ConvertFrom-Json
+Check "重新安裝不改已有的 mode 與其他設定" ($rc -eq 0 -and $r2.mode -eq "full" -and $r2.checkOwnership -eq $false)
+
 foreach ($v in 2024, 2025) {
     $dll = Join-Path $root "Roaming\Autodesk\Revit\Addins\$v\RevitMcpAddin\RevitMcpAddin.dll"
     $man = Join-Path $root "Roaming\Autodesk\Revit\Addins\$v\RevitMcpAddin.addin"
