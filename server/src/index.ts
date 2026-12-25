@@ -38,7 +38,7 @@ import { registerLinkedTools }   from "./tools/linked.js";
 import { registerSiteTools }     from "./tools/site.js";
 import { registerDocTools }      from "./tools/docs.js";
 import { installTargetGuard }    from "./services/targetGuard.js";
-import { installCompactTools }   from "./services/compactTools.js";
+import { installCompactTools, installSlimSchemas } from "./services/compactTools.js";
 import { installMetaMode }      from "./services/metaMode.js";
 import { installTiming, registerTimingTools } from "./services/timing.js";
 import { installDisabledTools } from "./services/disabledTools.js";
@@ -130,6 +130,7 @@ registerAskGrokTools(server);
 
 async function main(): Promise<void> {
   const transport = new StdioServerTransport();
+  installSlimSchemas(server);
   await server.connect(transport);
   console.error("[revit-mcp-server] Running via stdio — waiting for Claude...");
 }

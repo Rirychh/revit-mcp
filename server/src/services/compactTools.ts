@@ -136,3 +136,35 @@ export function installCompactTools(server: McpServer): void {
     return inner(name, { ...config, description, inputSchema }, cb);
   };
 }
+
+const SAFE_INT = Number.MAX_SAFE_INTEGER;
+
+/** 拿掉 JSON Schema 裡不帶資訊的內容：整數的安全整數上下限、record 的 propertyNames:{type:string}。 */
+export function slimSchema(node: any): any {
+  if (Array.isArray(node)) return node.map(slimSchema);
+  if (!node || typeof node !== "object") return node;
+  const out: Record<string, any> = {};
+  for (const [k, v] of Object.entries(node)) {
+    if (k === "minimum" && v === -SAFE_INT) continue;
+    if (k === "maximum" && v === SAFE_INT) continue;
+    if (k === "propertyNames" && v && typeof v === "object" && Object.keys(v).length === 1 && (v as any).type === "string") continue;
+    out[k] = slimSchema(v);
+  }
+  return out;
+}
+
+/**
+ * zod 4 轉出的 JSON Schema 會替每個整數加上 ±2^53 的上下限、替每個 record 加 propertyNames，
+ * 對 AI 沒有資訊量，全開模式卻多出約 3 千 tokens。只在 tools/list 的回應裡拿掉；驗證仍由 zod 做。
+ * 必須在所有工具註冊完之後呼叫（tools/list 的處理函式在第一次註冊工具時才建立）。
+ */
+export function installSlimSchemas(server: McpServer): void {
+  const handlers: Map<string, (...a: any[]) => any> | undefined = (server.server as any)._requestHandlers;
+  const orig = handlers?.get("tools/list");
+  if (!handlers || !orig) return; // SDK 內部改了就不精簡，功能不受影響
+  handlers.set("tools/list", async (...a: any[]) => {
+    const res = await orig(...a);
+    if (!Array.isArray(res?.tools)) return res;
+    return { ...res, tools: res.tools.map((t: any) => (t.inputSchema ? { ...t, inputSchema: slimSchema(t.inputSchema) } : t)) };
+  });
+}

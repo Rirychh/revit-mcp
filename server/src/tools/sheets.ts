@@ -113,7 +113,7 @@ Args:
     inputSchema: z.object({
       items: z.array(z.object({ sheetNumber: z.string(), text: z.string() })).min(1),
       textTypeName: z.string().optional(),
-      titleBlocks: z.record(z.object({ x: z.number(), y: z.number(), dy: z.number(), chars: z.number().int(), maxLines: z.number().int() })).optional(),
+      titleBlocks: z.record(z.string(), z.object({ x: z.number(), y: z.number(), dy: z.number(), chars: z.number().int(), maxLines: z.number().int() })).optional(),
       apply: z.boolean().default(false),
     }).strict(), annotations: W,
   }, async (a) => { try { return ok(await revitRequest<Any>("post", "/sheets/revision-notes", undefined, a)); } catch (e) { return err(e); } });
@@ -135,7 +135,7 @@ Args:
   - offsetMm: 文字離雲形線角點的圖面距離，預設 4
   - apply: ${applyDesc}`,
     inputSchema: z.object({
-      revisionId: z.number().int(), notes: z.record(z.string()),
+      revisionId: z.number().int(), notes: z.record(z.string(), z.string()),
       textTypeName: z.string().optional(), offsetMm: z.number().default(4),
       apply: z.boolean().default(false),
     }).strict(), annotations: W,
@@ -180,8 +180,8 @@ Args:
         number: z.string().min(1), name: z.string().optional(),
         titleBlock: z.string().optional(),
         views: z.array(placeView).optional(),
-        sheetParams: z.record(z.union([z.string(), z.number(), z.boolean()])).optional(),
-        titleBlockParams: z.record(z.union([z.string(), z.number(), z.boolean()])).optional(),
+        sheetParams: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).optional(),
+        titleBlockParams: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).optional(),
       }).strict()).optional(),
       csvPath: z.string().optional(),
       alignTo: z.string().optional(),

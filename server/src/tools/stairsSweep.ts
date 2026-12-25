@@ -87,7 +87,7 @@ export function registerStairsSweepTools(server: McpServer): void {
       parameters: z.array(z.object({ name: z.string(), instance: z.boolean().optional(), valueMm: z.number().optional(), formula: z.string().optional() }).strict()).optional(),
       dimensions: z.array(z.object({ between: z.array(z.string()).min(2), label: z.string().optional(), equal: z.boolean().optional() }).strict()).optional(),
       profile: z.array(z.array(z.string()).length(2)).optional(),
-      types: z.array(z.object({ name: z.string(), values: z.record(z.number()).optional() }).strict()).optional(),
+      types: z.array(z.object({ name: z.string(), values: z.record(z.string(), z.number()).optional() }).strict()).optional(),
       flexTest: z.boolean().default(true),
       load: z.boolean().default(true),
       apply: z.boolean().default(false),
